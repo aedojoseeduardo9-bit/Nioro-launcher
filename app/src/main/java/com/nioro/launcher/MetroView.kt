@@ -1357,6 +1357,11 @@ class MetroView(ctx: Context) : HomeModeView(ctx) {
                 }
             }
             if (queryNorm.isNotEmpty() && n == 0) lrows.add(LRow(5, 0, null))
+            // al final, siempre: buscarlo en Play Store o en Google (Chrome)
+            if (queryNorm.isNotEmpty()) {
+                lrows.add(LRow(6, 0, null))
+                lrows.add(LRow(7, 0, null))
+            }
         } else {
             lrows.add(LRow(0, 0, null))
             // «nuevas»: lo instalado en los últimos 3 días, arriba del todo
@@ -1425,7 +1430,7 @@ class MetroView(ctx: Context) : HomeModeView(ctx) {
             return when (r.kind) {
                 0 -> if (x <= lMargin + 60f * wpU) i else -1
                 1 -> if (x <= lMargin + lIcon + 10f * wpU) i else -1
-                2, 4 -> i
+                2, 4, 6, 7 -> i
                 else -> -1
             }
         }
@@ -1558,8 +1563,35 @@ class MetroView(ctx: Context) : HomeModeView(ctx) {
                 smallP.textSize = 22f * wpU
                 smallP.color = 0xFF8A8A8A.toInt()
                 smallP.alpha = al
-                c.drawText("no hay aplicaciones con «$queryShown»", lMargin, cy, smallP)
+                c.drawText("no tienes ninguna aplicación con «$queryShown»", lMargin, cy, smallP)
                 smallP.color = Color.WHITE
+            }
+            6, 7 -> {
+                // buscar fuera: un cuadrado de acento con su símbolo y el texto, como una app más
+                val top = cy - lIcon / 2f
+                rect.set(lMargin, top, lMargin + lIcon, top + lIcon)
+                tileP.color = accentOf(null)
+                tileP.alpha = al
+                c.drawRect(rect, tileP)
+                if (r.kind == 6) {
+                    arrow.reset()
+                    val q = lIcon * 0.2f
+                    arrow.moveTo(rect.centerX() - q * 0.8f, rect.centerY() - q)
+                    arrow.lineTo(rect.centerX() + q, rect.centerY())
+                    arrow.lineTo(rect.centerX() - q * 0.8f, rect.centerY() + q)
+                    arrow.close()
+                    tileP.color = Color.WHITE
+                    tileP.alpha = al
+                    c.drawPath(arrow, tileP)
+                } else {
+                    ringP.strokeWidth = 2.6f * wpU
+                    drawMagnifier(c, rect.centerX(), rect.centerY(), lIcon * 0.42f, al, Color.WHITE)
+                }
+                rowP.color = fgc
+                rowP.alpha = al
+                val x0 = lMargin + lIcon + 14f * wpU
+                val label = if (r.kind == 6) "buscar en Play Store" else if (WebSearch.isUrl(queryShown)) "abrir la web en Chrome" else "buscar en Google"
+                c.drawText(label, x0, cy - (rowP.descent() + rowP.ascent()) / 2f, rowP)
             }
         }
     }
@@ -1940,6 +1972,11 @@ class MetroView(ctx: Context) : HomeModeView(ctx) {
             launchRow(i)
             return
         }
+        // ninguna app se llama así: se busca en Google con Chrome (o se abre la web)
+        if (queryShown.isNotBlank()) {
+            endSearchKeepRow()
+            WebSearch.google(context, queryShown)
+        }
     }
 
     override fun onCheckIsTextEditor(): Boolean = searching
@@ -2263,6 +2300,13 @@ class MetroView(ctx: Context) : HomeModeView(ctx) {
             0 -> startSearch()
             1 -> openJump()
             2 -> launchRow(r)
+            6, 7 -> {
+                val q = queryShown
+                endSearchKeepRow()
+                Hx.fire(this, S.HE_OPEN)
+                if (r == -1) return
+                if (lrows[r].kind == 6) WebSearch.playStore(context, q) else WebSearch.google(context, q)
+            }
             4 -> {
                 val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
                 requestFocus()

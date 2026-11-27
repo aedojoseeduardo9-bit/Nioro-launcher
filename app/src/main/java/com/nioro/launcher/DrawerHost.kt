@@ -1,5 +1,8 @@
 package com.nioro.launcher
 
+import kotlin.math.max
+import kotlin.math.min
+
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -56,6 +59,15 @@ class DrawerHost(ctx: Context) : FrameLayout(ctx) {
     /** alto del teclado con el que se colocó la isla (se conserva mientras vuelve arriba) */
     private var islandIme = 0f
     private var emptyQuery = ""
+    /** botones de "Sin resultados": buscar en Play Store y en Google (Chrome) */
+    private val storeRect = RectF()
+    private val webRect = RectF()
+    private val btnGlass = Glass()
+    private var btnDown = 0
+    private val btnText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textAlign = Paint.Align.LEFT
+    }
     private var scrimShader: LinearGradient? = null
     private var insetTop = 0f
     private var insetBottom = 0f
@@ -131,6 +143,10 @@ class DrawerHost(ctx: Context) : FrameLayout(ctx) {
                 if (e != null) {
                     val r = RectF(width / 2f - dp(30f), height / 2f - dp(30f), width / 2f + dp(30f), height / 2f + dp(30f))
                     callback?.onLaunch(e, r)
+                } else {
+                    // ninguna app se llama así: se busca en Google con Chrome (o se abre la web)
+                    val q = search.text?.toString() ?: ""
+                    if (q.isNotBlank()) searchOutside(false, q)
                 }
                 true
             } else false
@@ -379,6 +395,14 @@ class DrawerHost(ctx: Context) : FrameLayout(ctx) {
         return super.dispatchTouchEvent(ev)
     }
 
+    /** abre Play Store o Google con lo escrito; el cajón se cierra detrás */
+    private fun searchOutside(store: Boolean, q: String) {
+        hideKeyboard()
+        Hx.fire(this, S.HE_OPEN)
+        val ok = if (store) WebSearch.playStore(context, q) else WebSearch.google(context, q)
+        if (ok) postDelayed({ closeNow(); search.setText("") }, 400L)
+    }
+
     /** Si quedó visible estando cerrada (p. ej. tras pausar el launcher), se oculta del todo. */
     fun sanitize() {
         if (!isOpen && visibility == VISIBLE && !sp.active) finishClose()
@@ -455,26 +479,94 @@ class DrawerHost(ctx: Context) : FrameLayout(ctx) {
         c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), scrim)
     }
 
-    /** "Sin resultados": se dibuja encima de la vista cuando la búsqueda no encuentra nada */
+    /**
+     * "Sin resultados": se dibuja encima de la vista cuando la búsqueda no encuentra nada, con dos botones
+     * para buscar fuera: en Play Store (por si es una app que no tienes) y en Google con Chrome.
+     */
     override fun dispatchDraw(c: Canvas) {
         super.dispatchDraw(c)
         if (view == null) return
         val e = emptySp.value
-        if (e < 0.01f) return
+        if (e < 0.01f) {
+            storeRect.setEmpty()
+            webRect.setEmpty()
+            return
+        }
         val a = clamp01(sp.value) * clamp01(e)
         val cx = width / 2f
-        val freeBottom = if (islandSp.target > 0.5f) height - islandIme - ISLAND_H - dp(20f) else height * 0.84f
-        val cy = (insetTop + dp(80f) + freeBottom) / 2f - dp(30f)
-        val r = dp(34f) * e
-        emptyRect.set(cx - r, cy - r, cx + r, cy + r)
-        emptyGlass.draw(c, emptyRect, r, a * 0.8f, true, S.SF_SEARCH)
-        Glyphs.draw(c, Glyphs.SEARCH, cx, cy, dp(34f) * e, Color.WHITE, a)
+        val keyboard = islandSp.target > 0.5f
+        val freeTop = insetTop + dp(80f)
+        val freeBottom = if (keyboard) height - islandIme - ISLAND_H - dp(20f) else height * 0.84f
+        // icono, dos líneas de texto y dos botones: si no cabe todo, el icono se encoge
+        val btnH = dp(48f)
+        val gap = dp(10f)
+        val textH = dp(62f)
+        var r = dp(34f)
+        val need0 = r * 2f + dp(24f) + textH + dp(14f) + btnH * 2f + gap
+        if (need0 > freeBottom - freeTop) r = max(dp(16f), r - (need0 - (freeBottom - freeTop)) / 2f)
+        val need = r * 2f + dp(24f) + textH + dp(14f) + btnH * 2f + gap
+        val top = freeTop + max(0f, (freeBottom - freeTop - need) / 2f)
+        val cy = top + r
+        val rr = r * e
+        emptyRect.set(cx - rr, cy - rr, cx + rr, cy + rr)
+        emptyGlass.draw(c, emptyRect, rr, a * 0.8f, true, S.SF_SEARCH)
+        Glyphs.draw(c, Glyphs.SEARCH, cx, cy, r * e, Color.WHITE, a)
+        var y = cy + r + dp(24f) + dp(18f)
         emptyPaint.textSize = dp(18f)
         emptyPaint.alpha = (255 * a).toInt()
-        c.drawText("Sin resultados", cx, cy + dp(66f), emptyPaint)
+        c.drawText("No tienes «" + emptyQuery + "»", cx, y, emptyPaint)
+        y += dp(24f)
         emptyPaint.textSize = dp(14f)
         emptyPaint.alpha = (170 * a).toInt()
-        c.drawText("Ninguna app coincide con «" + emptyQuery + "»", cx, cy + dp(92f), emptyPaint)
+        c.drawText("Búscalo fuera del launcher", cx, y, emptyPaint)
+        // botones
+        val bw = min(width - dp(48f), dp(300f))
+        var bt = cy + r + dp(24f) + textH + dp(14f)
+        storeRect.set(cx - bw / 2f, bt, cx + bw / 2f, bt + btnH)
+        bt += btnH + gap
+        webRect.set(cx - bw / 2f, bt, cx + bw / 2f, bt + btnH)
+        drawButton(c, storeRect, 1, "Buscar en Play Store", a, e)
+        drawButton(c, webRect, 2, if (WebSearch.isUrl(emptyQuery)) "Abrir la web en Chrome" else "Buscar en Google (Chrome)", a, e)
+    }
+
+    private val btnTmp = RectF()
+    private val tri = android.graphics.Path()
+
+    private fun drawButton(c: Canvas, r: RectF, kind: Int, label: String, a: Float, e: Float) {
+        val pressed = btnDown == kind
+        val s = (0.92f + 0.08f * e) * (if (pressed) 0.95f else 1f)
+        btnTmp.set(r.centerX() - r.width() * s / 2f, r.centerY() - r.height() * s / 2f, r.centerX() + r.width() * s / 2f, r.centerY() + r.height() * s / 2f)
+        btnGlass.draw(c, btnTmp, btnTmp.height() / 2f, a * (if (pressed) 1f else 0.85f), true, S.SF_SEARCH)
+        val ix = btnTmp.left + dp(26f)
+        val iy = btnTmp.centerY()
+        if (kind == 1) {
+            // triángulo de "reproducir" de colores, como el de la tienda
+            tri.reset()
+            tri.moveTo(ix - dp(7f), iy - dp(9f))
+            tri.lineTo(ix + dp(9f), iy)
+            tri.lineTo(ix - dp(7f), iy + dp(9f))
+            tri.close()
+            btnText.color = 0xFF34C759.toInt()
+            btnText.alpha = (255 * a).toInt()
+            c.drawPath(tri, btnText)
+        } else {
+            // una "G" dentro de un círculo
+            btnText.color = 0xFF4285F4.toInt()
+            btnText.alpha = (255 * a).toInt()
+            c.drawCircle(ix, iy, dp(11f), btnText)
+            btnText.color = Color.WHITE
+            btnText.alpha = (255 * a).toInt()
+            btnText.textSize = dp(14f)
+            btnText.isFakeBoldText = true
+            btnText.textAlign = Paint.Align.CENTER
+            c.drawText("G", ix, iy - (btnText.descent() + btnText.ascent()) / 2f, btnText)
+            btnText.isFakeBoldText = false
+            btnText.textAlign = Paint.Align.LEFT
+        }
+        btnText.color = Color.WHITE
+        btnText.alpha = (255 * a).toInt()
+        btnText.textSize = dp(15.5f)
+        c.drawText(label, ix + dp(22f), iy - (btnText.descent() + btnText.ascent()) / 2f, btnText)
     }
 
     override fun onDetachedFromWindow() {
@@ -528,6 +620,37 @@ class RecentsHost(ctx: Context) : FrameLayout(ctx) {
                 ticker.kick()
             }
             return true
+        }
+        // los botones de "Sin resultados" van por delante de la vista de apps
+        if (emptySp.value > 0.5f || btnDown != 0) {
+            val x = ev.x
+            val y = ev.y
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    btnDown = when {
+                        storeRect.contains(x, y) -> 1
+                        webRect.contains(x, y) -> 2
+                        else -> 0
+                    }
+                    if (btnDown != 0) {
+                        Hx.fire(this, S.HE_ICON)
+                        invalidate()
+                        return true
+                    }
+                }
+                MotionEvent.ACTION_MOVE -> if (btnDown != 0) return true
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (btnDown != 0) {
+                    val b = btnDown
+                    btnDown = 0
+                    invalidate()
+                    if (ev.actionMasked == MotionEvent.ACTION_UP) {
+                        val q = search.text?.toString() ?: ""
+                        if (b == 1 && storeRect.contains(x, y)) searchOutside(true, q)
+                        if (b == 2 && webRect.contains(x, y)) searchOutside(false, q)
+                    }
+                    return true
+                }
+            }
         }
         return super.dispatchTouchEvent(ev)
     }
