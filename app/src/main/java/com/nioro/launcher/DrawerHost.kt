@@ -539,6 +539,15 @@ class DrawerHost(ctx: Context) : FrameLayout(ctx) {
         val top = freeTop + max(0f, (freeBottom - freeTop - need) / 2f)
         val cy = top + r
         val rr = r * e
+        // tarjeta propia debajo de todo (algunas vistas, como la Rejilla, tienen su panel y su título justo ahí)
+        val bw0 = min(width - dp(48f), dp(300f))
+        val pad = dp(18f)
+        cardRect.set(cx - bw0 / 2f - pad, top - pad, cx + bw0 / 2f + pad, top + need + pad)
+        val ce = 0.94f + 0.06f * clamp01(e)
+        cardRect.inset(cardRect.width() * (1f - ce) / 2f, cardRect.height() * (1f - ce) / 2f)
+        cardPaint.color = 0xF0121628.toInt()
+        cardPaint.alpha = (240 * a).toInt()
+        c.drawRoundRect(cardRect, dp(30f), dp(30f), cardPaint)
         emptyRect.set(cx - rr, cy - rr, cx + rr, cy + rr)
         emptyGlass.draw(c, emptyRect, rr, a * 0.8f, true, S.SF_SEARCH)
         Glyphs.draw(c, Glyphs.SEARCH, cx, cy, r * e, Color.WHITE, a)
@@ -561,6 +570,8 @@ class DrawerHost(ctx: Context) : FrameLayout(ctx) {
     }
 
     private val btnTmp = RectF()
+    private val cardRect = RectF()
+    private val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val tri = android.graphics.Path()
 
     private fun drawButton(c: Canvas, r: RectF, kind: Int, label: String, a: Float, e: Float) {
