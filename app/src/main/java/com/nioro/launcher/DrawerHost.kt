@@ -392,6 +392,37 @@ class DrawerHost(ctx: Context) : FrameLayout(ctx) {
             }
             return true
         }
+        // los botones de "Sin resultados" van por delante de la vista de apps
+        if (emptySp.value > 0.5f || btnDown != 0) {
+            val x = ev.x
+            val y = ev.y
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    btnDown = when {
+                        storeRect.contains(x, y) -> 1
+                        webRect.contains(x, y) -> 2
+                        else -> 0
+                    }
+                    if (btnDown != 0) {
+                        Hx.fire(this, S.HE_ICON)
+                        invalidate()
+                        return true
+                    }
+                }
+                MotionEvent.ACTION_MOVE -> if (btnDown != 0) return true
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (btnDown != 0) {
+                    val b = btnDown
+                    btnDown = 0
+                    invalidate()
+                    if (ev.actionMasked == MotionEvent.ACTION_UP) {
+                        val q = search.text?.toString() ?: ""
+                        if (b == 1 && storeRect.contains(x, y)) searchOutside(true, q)
+                        if (b == 2 && webRect.contains(x, y)) searchOutside(false, q)
+                    }
+                    return true
+                }
+            }
+        }
         return super.dispatchTouchEvent(ev)
     }
 
@@ -620,37 +651,6 @@ class RecentsHost(ctx: Context) : FrameLayout(ctx) {
                 ticker.kick()
             }
             return true
-        }
-        // los botones de "Sin resultados" van por delante de la vista de apps
-        if (emptySp.value > 0.5f || btnDown != 0) {
-            val x = ev.x
-            val y = ev.y
-            when (ev.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    btnDown = when {
-                        storeRect.contains(x, y) -> 1
-                        webRect.contains(x, y) -> 2
-                        else -> 0
-                    }
-                    if (btnDown != 0) {
-                        Hx.fire(this, S.HE_ICON)
-                        invalidate()
-                        return true
-                    }
-                }
-                MotionEvent.ACTION_MOVE -> if (btnDown != 0) return true
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (btnDown != 0) {
-                    val b = btnDown
-                    btnDown = 0
-                    invalidate()
-                    if (ev.actionMasked == MotionEvent.ACTION_UP) {
-                        val q = search.text?.toString() ?: ""
-                        if (b == 1 && storeRect.contains(x, y)) searchOutside(true, q)
-                        if (b == 2 && webRect.contains(x, y)) searchOutside(false, q)
-                    }
-                    return true
-                }
-            }
         }
         return super.dispatchTouchEvent(ev)
     }
