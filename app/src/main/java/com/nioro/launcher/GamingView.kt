@@ -1532,9 +1532,9 @@ class GamingView(ctx: Context, private val host: Host) : View(ctx) {
     private fun drawPanel(c: Canvas, w: Float, h: Float, o: Float) {
         val pw = panelW()
         val px = w - pw * o
-        // fondo oscuro del panel y su borde de luz (del color de acento)
+        // fondo oscuro del panel (casi opaco: lo de detrás no se mezcla con las filas) y su borde de luz
         fillP.color = Color.BLACK
-        fillP.alpha = (150f * o).toInt()
+        fillP.alpha = (215f * o).toInt()
         c.drawRect(px, 0f, w, h, fillP)
         fillP.color = accent
         fillP.alpha = (40f * o).toInt()
