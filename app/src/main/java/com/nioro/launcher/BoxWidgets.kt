@@ -135,6 +135,10 @@ class BoxWidgets(private val v: BoxView) {
     private val tArea = RectF()
     private val PROG_NAMES = arrayOf("Día", "Semana", "Mes", "Año")
     private val progVals = FloatArray(4)
+    private var quoteText = ""
+    private var quoteW = 0f
+    private var quoteH = 0f
+    private var quoteSz = 0f
 
     private fun face(weight: Int, italic: Boolean = false): Typeface {
         val i = (weight / 100).coerceIn(1, 9) + if (italic) 10 else 0
@@ -1106,7 +1110,7 @@ class BoxWidgets(private val v: BoxView) {
     // ================================================================ Música y avisos
     private fun media(c: Canvas, r: RectF, k: Box.Kind) {
         val p = v.pad
-        val ok = BoxData.notiOk(v.context)
+        val ok = v.notiOk
         val m = BoxData.media
         if (!ok) v.hit(r, A_PERM_NOTI) else if (m != null) v.hit(r, A_MEDIA_OPEN)
         val art: Bitmap? = if (ok) BoxData.art() else null
@@ -1192,7 +1196,7 @@ class BoxWidgets(private val v: BoxView) {
     }
 
     private fun notis(c: Canvas, r: RectF, k: Box.Kind) {
-        if (!BoxData.notiOk(v.context)) {
+        if (!v.notiOk) {
             needs(c, r, k, "NOTIFICACIONES", "Toca para permitir el acceso a las notificaciones", A_PERM_NOTI)
             return
         }
@@ -1255,7 +1259,7 @@ class BoxWidgets(private val v: BoxView) {
     }
 
     private fun agenda(c: Canvas, r: RectF, k: Box.Kind) {
-        if (!BoxData.calOk(v.context)) {
+        if (!v.calOk) {
             needs(c, r, k, "AGENDA", "Toca para permitir el calendario y ver tus eventos", A_PERM_CAL)
             return
         }
@@ -1303,7 +1307,7 @@ class BoxWidgets(private val v: BoxView) {
     }
 
     private fun nextup(c: Canvas, r: RectF, k: Box.Kind) {
-        if (!BoxData.calOk(v.context)) {
+        if (!v.calOk) {
             needs(c, r, k, "PRÓXIMO", "Toca para permitir el calendario", A_PERM_CAL)
             return
         }
@@ -1582,12 +1586,17 @@ class BoxWidgets(private val v: BoxView) {
         val auth = "— " + q.second
         val aSz = dp(11.5f) * v.ts
         val avail = r.bottom - p - aSz * 2f - (r.top + p + markSz * 0.5f)
-        var sz = dp(15f) * v.ts
-        var ls = wrap(q.first, r.width() - p * 2, sz, 400, 8, true)
-        while (ls.size * sz * 1.35f > avail && sz > dp(10f)) {
-            sz *= 0.9f
-            ls = wrap(q.first, r.width() - p * 2, sz, 400, 8, true)
+        var sz: Float
+        if (q.first == quoteText && abs(r.width() - quoteW) < 1f && abs(avail - quoteH) < 1f) sz = quoteSz
+        else {
+            sz = dp(15f) * v.ts
+            while (wrap(q.first, r.width() - p * 2, sz, 400, 8, true).size * sz * 1.35f > avail && sz > dp(10f)) sz *= 0.9f
+            quoteText = q.first
+            quoteW = r.width()
+            quoteH = avail
+            quoteSz = sz
         }
+        var ls = wrap(q.first, r.width() - p * 2, sz, 400, 8, true)
         val maxL = (avail / (sz * 1.35f)).toInt().coerceAtLeast(1)
         if (ls.size > maxL) ls = wrap(q.first, r.width() - p * 2, sz, 400, maxL, true)
         val blockH = ls.size * sz * 1.35f + aSz * 1.8f

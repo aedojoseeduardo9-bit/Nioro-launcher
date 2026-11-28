@@ -209,6 +209,12 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
     fun resume() {
         active = true
         val ctx = context
+        if (dimmed) {
+            dimmed = false
+            dimP.snap(0f)
+        }
+        act.setBrightness(if (nightOn && !peek) 0.01f else -1f)
+        refreshPerms()
         BoxData.onChange = { onData() }
         BoxData.resetSampling()
         BoxData.sample(ctx)
@@ -274,6 +280,7 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
         cal.timeInMillis = now
         val ctx = context
         if (tickN % 2 == 0) BoxData.sample(ctx)
+        refreshPerms()
         if (tickN % 30 == 1) {
             BoxData.refreshAlarm(ctx)
             BoxData.refreshWeather(ctx)
@@ -334,6 +341,23 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
         nightPos = ((now / 120_000L) % (NIGHT_POS.size / 2)).toInt()
         if (!(nightOn && !peek) || cal.get(Calendar.SECOND) == 0) invalidate()
         kickFast()
+    }
+
+    /** ¿hay permiso de notificaciones, calendario y ubicación? (preguntarlo cuesta: una vez por segundo) */
+    var notiOk = false
+        private set
+    var calOk = false
+        private set
+
+    private fun refreshPerms() {
+        val ctx = context
+        val n = BoxData.notiOk(ctx)
+        if (n && !notiOk && active) {
+            BoxData.startMedia(ctx)
+            BoxData.rebuildNotis()
+        }
+        notiOk = n
+        calOk = BoxData.calOk(ctx)
     }
 
     private fun inSchedule(): Boolean {
@@ -1134,6 +1158,8 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
     private val longPress = Runnable {
         if (!moved && !paging && !editing && sheet == 0) {
             pressIdx = -1
+            // el resto de este gesto (soltar el dedo) ya no pulsa nada
+            swallow = true
             enterEdit()
         }
     }
@@ -1156,6 +1182,7 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
             MotionEvent.ACTION_DOWN -> {
                 touched()
                 act.stopAlert()
+                if (peek) peekUntil = System.currentTimeMillis() + 20_000L
                 swallow = false
                 if (wake()) {
                     swallow = true
