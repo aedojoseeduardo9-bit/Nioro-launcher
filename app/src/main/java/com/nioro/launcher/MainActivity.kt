@@ -45,6 +45,15 @@ class MainActivity : Activity() {
     private val dropWarm = Runnable { if (drawerP == 0f && recentsP == 0f) backdrop.release() }
     private val calmDown = Runnable { Compat.applyRefreshRate(this, false) }
 
+    /** al conectar el cargador, el modo PhoneBox abre el panel del PC */
+    private val powerReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            if (i.action == Intent.ACTION_POWER_CONNECTED && PhoneBox.on()) {
+                root.postDelayed({ if (!isDestroyed) PhoneBox.onPowerConnected(this@MainActivity) }, 700L)
+            }
+        }
+    }
+
     private val pkgReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             i.data?.schemeSpecificPart?.let { AppRepo.evict(it) }
@@ -125,6 +134,9 @@ class MainActivity : Activity() {
         f.addDataScheme("package")
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(pkgReceiver, f, Context.RECEIVER_EXPORTED)
         else registerReceiver(pkgReceiver, f)
+        val pf = IntentFilter(Intent.ACTION_POWER_CONNECTED)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(powerReceiver, pf, Context.RECEIVER_EXPORTED)
+        else registerReceiver(powerReceiver, pf)
 
         reloadApps()
         if (CrashGuard.safeMode) {
@@ -278,6 +290,8 @@ class MainActivity : Activity() {
                 recents.isOpen -> recents.close()
                 drawer.isOpen -> drawer.close()
                 screen.home() -> {}
+                // modo PhoneBox: Inicio pulsado estando ya en el inicio abre el panel del PC
+                PhoneBox.onHomeAgain(this) -> {}
                 else -> runGesture(S.G_HOME)
             }
         }
@@ -516,6 +530,7 @@ class MainActivity : Activity() {
         } catch (t: Throwable) {
         }
         try { unregisterReceiver(pkgReceiver) } catch (t: Throwable) {}
+        try { unregisterReceiver(powerReceiver) } catch (t: Throwable) {}
         // nada pendiente que se ejecute con la actividad ya cerrada
         root.removeCallbacks(calmDown)
         root.removeCallbacks(overlayGuard)

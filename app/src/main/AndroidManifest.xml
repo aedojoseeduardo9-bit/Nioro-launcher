@@ -12,6 +12,8 @@
         tools:ignore="ProtectedPermissions" />
 
     <queries>
+        <!-- PhoneBox (panel del PC): saber si está instalada y abrirla -->
+        <package android:name="net.oxog.phonebox.deskpanel" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />

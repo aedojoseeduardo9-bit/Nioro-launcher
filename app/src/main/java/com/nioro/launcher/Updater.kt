@@ -317,6 +317,13 @@ class ApkProvider : ContentProvider() {
     companion object {
         const val MIME = "application/vnd.android.package-archive"
         fun uri(ctx: Context): Uri = Uri.parse("content://" + ctx.packageName + ".apk/Nioro-Launcher.apk")
+        /** otro APK descargado por Nioro (p. ej. PhoneBox) */
+        fun uri(ctx: Context, name: String): Uri = Uri.parse("content://" + ctx.packageName + ".apk/" + name)
+        private fun fileFor(ctx: Context, name: String?): File? = when (name) {
+            "Nioro-Launcher.apk" -> Updater.apkFile(ctx)
+            PhoneBox.APK_NAME -> PhoneBox.apkFile(ctx)
+            else -> null
+        }
     }
 
     override fun onCreate(): Boolean = true
@@ -324,13 +331,13 @@ class ApkProvider : ContentProvider() {
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? {
         val ctx = context ?: return null
-        if (uri.lastPathSegment != "Nioro-Launcher.apk") return null
-        return ParcelFileDescriptor.open(Updater.apkFile(ctx), ParcelFileDescriptor.MODE_READ_ONLY)
+        val f = fileFor(ctx, uri.lastPathSegment) ?: return null
+        return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
     }
 
     override fun query(uri: Uri, projection: Array<String>?, selection: String?, selectionArgs: Array<String>?, sortOrder: String?): Cursor? {
         val ctx = context ?: return null
-        val f = Updater.apkFile(ctx)
+        val f = fileFor(ctx, uri.lastPathSegment) ?: return null
         val c = android.database.MatrixCursor(arrayOf(android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE))
         c.addRow(arrayOf<Any>(f.name, f.length()))
         return c

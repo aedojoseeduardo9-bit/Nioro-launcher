@@ -167,6 +167,84 @@ class SettingsActivity : Activity() {
     override fun onResume() {
         super.onResume()
         heroStatus?.invoke()
+        pbRefresh?.invoke()
+    }
+
+    /** repinta el estado de PhoneBox al volver (p. ej. tras instalarla) */
+    private var pbRefresh: (() -> Unit)? = null
+
+    /**
+     * PhoneBox (github.com/ersinkoc/phonebox): el móvil hace de panel del ordenador (CPU, música, sesiones
+     * de IA...). Necesita su programa en el PC; aquí se instala la app del móvil y se activa el modo.
+     */
+    private fun buildPhoneBox(): View = page("PhoneBox", "Tu móvil como panel del ordenador", false) { c ->
+        val intro = text(
+            "PhoneBox convierte el móvil en un panel para tu ordenador: CPU, gráfica, memoria, música, " +
+                "sesiones de IA, botones de control y más. Funciona con su programa para el ordenador " +
+                "(Windows, Linux o Mac), conectado por cable USB o por Wi-Fi.",
+            13.5f, 400, OneColors.SUB
+        )
+        intro.setPadding(dp(20f).toInt(), dp(4f).toInt(), dp(20f).toInt(), 0)
+        c.addView(intro)
+
+        sectionLabel(c, "1 · La app del móvil")
+        val k = card(c, dp(6f).toInt())
+        var statusSub: TextView? = null
+        fun status(): String {
+            val v = PhoneBox.versionName(this)
+            return if (v != null) "Instalada (versión $v) · toca para abrir el panel" else "No instalada · toca para instalar la última versión"
+        }
+        statusSub = button(k, "PhoneBox", status(), Glyphs.GRID) {
+            if (PhoneBox.installed(this)) {
+                PhoneBox.open(this)
+            } else if (!PhoneBox.busy) {
+                statusSub?.text = "Buscando la última versión…"
+                PhoneBox.install(this, { pct -> if (!isDestroyed) statusSub?.text = "Descargando… $pct %" }) { err ->
+                    if (isDestroyed) return@install
+                    statusSub?.text = err ?: "Descargada y comprobada · confirma la instalación"
+                }
+            }
+        }
+        divider(k, dp(60f))
+        button(k, "Buscar actualizaciones de PhoneBox", "Descarga la última versión de su GitHub y la instala encima", Glyphs.CHECK) {
+            if (PhoneBox.busy) return@button
+            statusSub?.text = "Buscando la última versión…"
+            PhoneBox.install(this, { pct -> if (!isDestroyed) statusSub?.text = "Descargando… $pct %" }) { err ->
+                if (isDestroyed) return@install
+                statusSub?.text = err ?: "Descargada y comprobada · confirma la instalación"
+            }
+        }
+        pbRefresh = { if (!PhoneBox.busy) statusSub?.text = status() }
+
+        sectionLabel(c, "2 · El programa del ordenador")
+        val k2 = card(c, dp(6f).toInt())
+        button(k2, "Instalar en el ordenador", "Abre las instrucciones de PhoneBox (en español) para Windows, Linux y Mac", Glyphs.INFO) {
+            tryStart(Intent(Intent.ACTION_VIEW, Uri.parse(PhoneBox.PC_GUIDE)))
+        }
+        val how = text(
+            "En el ordenador: instala el programa, abre sus ajustes (http://127.0.0.1:8765) y empareja el móvil " +
+                "por Wi-Fi escaneando el código QR, o conecta el cable USB con la depuración USB activada.",
+            13f, 400, OneColors.SUB
+        )
+        how.setPadding(dp(20f).toInt(), dp(8f).toInt(), dp(16f).toInt(), dp(6f).toInt())
+        k2.addView(how)
+
+        sectionLabel(c, "3 · Modo PhoneBox")
+        val k3 = card(c)
+        toggle(k3, "Modo PhoneBox", "Abre el panel del ordenador a pantalla completa; pulsa Inicio para volver a Nioro", S.b(S.PB_ON)) {
+            S.set(S.PB_ON, if (it) 1f else 0f)
+            if (it && !PhoneBox.installed(this)) toast("Primero instala PhoneBox (paso 1)")
+        }
+        divider(k3, 0f)
+        choice(k3, "Cuándo se abre", arrayOf("Al conectar el cargador", "Al pulsar Inicio en el inicio"), S.i(S.PB_WHEN), -1,
+            arrayOf("Como un panel de escritorio: al enchufarlo se abre solo (y también pulsando Inicio mientras carga)",
+                "Cada vez que pulses Inicio estando ya en el inicio")) {
+            S.set(S.PB_WHEN, it.toFloat())
+        }
+
+        val credit = text("PhoneBox es un proyecto libre (licencia MIT) de Ersin Koç: github.com/ersinkoc/phonebox", 12.5f, 400, OneColors.SUB)
+        credit.setPadding(dp(20f).toInt(), dp(16f).toInt(), dp(20f).toInt(), 0)
+        c.addView(credit)
     }
 
     @Deprecated("Deprecated in Java")
@@ -382,6 +460,13 @@ class SettingsActivity : Activity() {
                 if (n > 0) divider(cc, dp(72f))
                 categoryRow(cc, i) { push(buildCategory(i)) }
             }
+        }
+
+        // PhoneBox: el móvil como panel del ordenador
+        sectionLabel(c, "Escritorio")
+        val pbk = card(c, dp(6f).toInt())
+        advRow(pbk, Glyphs.GRID, 0xFF22C55E.toInt(), "PhoneBox", "Tu móvil como panel del ordenador · " + (if (S.b(S.PB_ON)) "activado" else "desactivado")) {
+            push(buildPhoneBox())
         }
 
         // Actualizar desde GitHub, sin tienda
