@@ -361,7 +361,8 @@ class GamingView(ctx: Context, private val host: Host) : View(ctx) {
     /** y del elemento [k] de la columna con la columna desplazada a [pos] */
     private fun itemY(k: Int, pos: Float): Float {
         val d = k - pos
-        val gapBelow = u * 15f
+        // hueco bajo la barra para el nombre de la categoría (no se pisa con la primera app)
+        val gapBelow = u * 23f
         return if (d >= 0f) barY() + gapBelow + d * itemStep() else barY() - u * 6f + d * itemStep()
     }
 
@@ -567,7 +568,7 @@ class GamingView(ctx: Context, private val host: Host) : View(ctx) {
                 txt.textSize = u * 4.6f
                 txt.textAlign = Paint.Align.CENTER
                 txt.alpha = (255f * near * q).toInt()
-                c.drawText(cats[i].name, x, y + s * 0.62f + u * 5f, txt)
+                c.drawText(cats[i].name, x, y + s * 0.5f + u * 5.2f, txt)
             }
         }
         // estela de luz que recorre la barra al cambiar de categoría
