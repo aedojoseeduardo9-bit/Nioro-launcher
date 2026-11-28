@@ -53,8 +53,8 @@ echo "permiso de fotos de la app:"
 timeout 20 adb shell dumpsys package $P | grep -E "READ_EXTERNAL_STORAGE|READ_MEDIA_IMAGES" | head -6
 timeout 20 adb shell appops get $P READ_EXTERNAL_STORAGE 2>&1 | head -3
 timeout 20 adb shell appops get $P LEGACY_STORAGE 2>&1 | head -3
-echo "lo que ve la app (run-as):"
-timeout 20 adb shell run-as $P content query --uri content://media/external/images/media --projection _id:_display_name:owner_package_name:is_pending 2>&1 | tail -4
+echo "detalle de las fotos en MediaStore:"
+timeout 20 adb shell content query --uri content://media/external/images/media --projection _id:owner_package_name:is_pending:is_trashed:volume_name:relative_path:mime_type 2>&1 | tail -4
 # páginas del panel (archivo nioro_box.xml); $1 = nombre de la página que va primera
 boxpages() {
   python3 - "$1" > box.xml <<'PY'
