@@ -554,6 +554,7 @@ class SettingsActivity : Activity() {
                 val m = ScreenModes.mode()
                 "Modo " + ScreenModes.NAMES[m] + when {
                     m == ScreenModes.BOX -> " · panel de widgets"
+                    m == ScreenModes.GAMING -> " · consola en horizontal"
                     m == ScreenModes.CLASSIC || m == ScreenModes.NO_DRAWER -> " · " + Prefs.columns + " columnas · reloj " +
                         CLOCK.getOrElse(Prefs.clockStyle) { CLOCK[0] }
                     ScreenModes.clockOff(m) -> ""
@@ -636,6 +637,7 @@ class SettingsActivity : Activity() {
         when (m) {
             ScreenModes.CLASSIC, ScreenModes.NO_DRAWER -> classicSettings(box)
             ScreenModes.BOX -> boxModeSettings(box)
+            ScreenModes.GAMING -> gamingModeSettings(box)
             else -> otherModeSettings(box, m)
         }
         detailSections(box, PAGE_HOME) { sec -> secForMode(sec, m) }
@@ -650,10 +652,10 @@ class SettingsActivity : Activity() {
     /** qué secciones de «Más opciones», «Reloj y fecha», «Iconos»... son de este modo */
     private fun secForMode(sec: Menus.Sec, m: Int): Boolean {
         // las del Mosaico, el Zen y Nioro Box se muestran en su propio modo
-        if (sec.title == S.MZG || sec.title == S.ZWG || sec.title == S.BXG) return false
+        if (sec.title == S.MZG || sec.title == S.ZWG || sec.title == S.BXG || sec.title == S.GMG) return false
         return when (m) {
             ScreenModes.CLASSIC, ScreenModes.NO_DRAWER -> true
-            ScreenModes.BOX -> false
+            ScreenModes.BOX, ScreenModes.GAMING -> false
             else -> sec.header == "Reloj y fecha" && !ScreenModes.clockOff(m)
         }
     }
@@ -808,6 +810,23 @@ class SettingsActivity : Activity() {
                 hiddenSub?.text = "0 ocultas"
                 toast("Apps visibles de nuevo")
             }
+        }
+    }
+
+    /** Gaming Mode: sus ajustes y cómo se maneja */
+    private fun gamingModeSettings(box: LinearLayout) {
+        val kt = card(box, dp(14f).toInt())
+        val tip = text("Toca la pantalla 3 veces seguidas con 3 dedos para entrar y salir desde cualquier modo. " +
+            "Se usa en horizontal. Desliza a los lados para cambiar de categoría y arriba o abajo para elegir; toca la elegida para abrirla. " +
+            "Con un mando: cruceta, A para abrir y L1/R1 para cambiar de categoría.", 13.5f, 400, OneColors.SUB)
+        tip.setPadding(dp(18f).toInt(), 0, dp(16f).toInt(), 0)
+        kt.addView(tip)
+        sectionLabel(box, "Gaming Mode")
+        val k = card(box)
+        val ids = intArrayOf(S.GM_3FINGER, S.GM_WAVES, S.GM_COLOR, S.GM_INTRO, S.GM_FX)
+        for ((n, id) in ids.withIndex()) {
+            if (n > 0) divider(k, 0f)
+            item(k, S.defs[id], false)
         }
     }
 
