@@ -37,17 +37,19 @@ adb logcat -d -s AndroidRuntime:E | grep -A30 "FATAL EXCEPTION" | head -60
 
 # ---------------------------------------------------------------- widgets nuevos y Nioro Box como pantalla de inicio
 echo "== Nioro Box: widgets nuevos"
+# Las fotos de prueba: copiadas por /sdcard (adb push) quedan "pendientes" (is_pending=1) y Android las
+# oculta a las demás apps. Con root se copian directo al almacenamiento y el escáner las añade terminadas.
+timeout 30 adb root > /dev/null 2>&1; timeout 60 adb wait-for-device; sleep 3
 for f in b01_inicio b03_diario; do
-  timeout 20 adb push shots/$f.png /sdcard/Pictures/nioro_$f.png > /dev/null 2>&1
-  # que la galería del sistema (MediaStore) las vea: varias formas según la versión
-  for comp in com.android.providers.media.module/com.android.providers.media.MediaReceiver com.google.android.providers.media.module/com.android.providers.media.MediaReceiver; do
-    timeout 20 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/nioro_$f.png -n $comp > /dev/null 2>&1
-  done
-  timeout 20 adb shell content call --uri content://media --method scan_file --arg /sdcard/Pictures/nioro_$f.png > /dev/null 2>&1
+  if [ "$(timeout 20 adb shell id -u | tr -d '\r')" = "0" ]; then
+    timeout 20 adb push shots/$f.png /data/media/0/Pictures/nioro_$f.png > /dev/null 2>&1
+    timeout 20 adb shell "chown media_rw:media_rw /data/media/0/Pictures/nioro_$f.png; chmod 664 /data/media/0/Pictures/nioro_$f.png; restorecon /data/media/0/Pictures/nioro_$f.png" > /dev/null 2>&1
+  else
+    timeout 20 adb push shots/$f.png /sdcard/Pictures/nioro_$f.png > /dev/null 2>&1
+  fi
+  timeout 20 adb shell content call --uri content://media --method scan_file --arg /storage/emulated/0/Pictures/nioro_$f.png 2>&1 | tail -1
 done
 sleep 3
-# adb push las deja "pendientes" (is_pending=1) y Android las oculta a las demás apps: se marcan como terminadas
-timeout 20 adb shell content update --uri content://media/external/images/media --bind is_pending:i:0 --where "owner_package_name=\'com.android.shell\'" 2>&1 | tail -2
 echo "fotos en MediaStore:"; timeout 20 adb shell content query --uri content://media/external/images/media --projection _id:_display_name 2>&1 | tail -3
 timeout 20 adb shell pm grant $P android.permission.READ_EXTERNAL_STORAGE
 timeout 20 adb shell pm grant $P android.permission.READ_CONTACTS
