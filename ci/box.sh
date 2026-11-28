@@ -39,11 +39,17 @@ adb logcat -d -s AndroidRuntime:E | grep -A30 "FATAL EXCEPTION" | head -60
 echo "== Nioro Box: widgets nuevos"
 for f in b01_inicio b03_diario; do
   timeout 20 adb push shots/$f.png /sdcard/Pictures/nioro_$f.png > /dev/null 2>&1
-  timeout 20 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/nioro_$f.png > /dev/null 2>&1
+  # que la galería del sistema (MediaStore) las vea: varias formas según la versión
+  for comp in com.android.providers.media.module/com.android.providers.media.MediaReceiver com.google.android.providers.media.module/com.android.providers.media.MediaReceiver; do
+    timeout 20 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/nioro_$f.png -n $comp > /dev/null 2>&1
+  done
+  timeout 20 adb shell content call --uri content://media --method scan_file --arg /sdcard/Pictures/nioro_$f.png > /dev/null 2>&1
 done
+sleep 3
+echo "fotos en MediaStore:"; timeout 20 adb shell content query --uri content://media/external/images/media --projection _id:_display_name 2>&1 | tail -3
 timeout 20 adb shell pm grant $P android.permission.READ_EXTERNAL_STORAGE
 timeout 20 adb shell pm grant $P android.permission.READ_CONTACTS
-# páginas del panel (archivo nioro_box.xml); $1 = "inicio" pone «Inicio del móvil» la primera
+# páginas del panel (archivo nioro_box.xml); $1 = nombre de la página que va primera
 boxpages() {
   python3 - "$1" > box.xml <<'PY'
 import json, sys
@@ -54,8 +60,8 @@ pages = [
  {"n": "Noticias", "i": [["news",0,0,7,6],["weather",7,0,5,2],["currency",7,2,5,4]]},
  {"n": "Inicio del móvil", "i": [["clock",0,0,6,2],["photos",6,0,6,3],["search",0,2,6,1],["apps",0,3,6,3],["contacts",6,3,6,3]]},
 ]
-if sys.argv[1] == "inicio":
-    pages = pages[3:] + pages[:3]
+k = [p["n"] for p in pages].index(sys.argv[1]) if sys.argv[1] in [p["n"] for p in pages] else 0
+pages = pages[k:] + pages[:k]
 print("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>")
 print("<map>")
 print('    <string name="pages">%s</string>' % escape(json.dumps(pages, ensure_ascii=False)))
@@ -65,20 +71,20 @@ PY
   timeout 30 adb push box.xml /data/local/tmp/nb.xml > /dev/null 2>&1
   timeout 30 adb shell "chmod 644 /data/local/tmp/nb.xml; run-as $P cp /data/local/tmp/nb.xml shared_prefs/nioro_box.xml"
 }
-SVALS="$B" prefs 0; boxpages panel
-timeout 60 adb shell am start -W -n $P/.MainActivity --ez box true > /dev/null 2>&1; sleep 12
-shot bn01_herramientas 2
-bnext; shot bn02_recuerdos 4
+# abre el panel con la página [$1] delante
+bpage() { SVALS="$B" prefs 0; boxpages "$1"; timeout 60 adb shell am start -W -n $P/.MainActivity --ez box true > /dev/null 2>&1; sleep 12; }
+bpage Herramientas; shot bn01_herramientas 2
+bpage Recuerdos; shot bn02_recuerdos 2
 # la foto: un toque la amplía; otro, la abre en la galería
 timeout 20 adb shell input tap 600 540; shot bn03_foto_ampliada 2
-timeout 20 adb shell input tap 1170 500; shot bn04_abre_galeria 4
+timeout 20 adb shell input tap 1170 480; shot bn04_abre_galeria 4
 back; sleep 2
-bnext; shot bn05_noticias 6
+bpage Noticias; shot bn05_noticias 6
 echo "-- cierres (widgets nuevos)"
 adb logcat -d -s AndroidRuntime:E | grep -A30 "FATAL EXCEPTION" | head -60
 
 echo "== Nioro Box como pantalla de inicio"
-SVALS="$B,home.screen=7" prefs 0; boxpages inicio; start; sleep 4
+SVALS="$B,home.screen=7" prefs 0; boxpages "Inicio del móvil"; start; sleep 4
 shot bh01_inicio_box 1
 back; shot bh02_tras_atras 2
 timeout 20 adb shell input swipe 950 1200 100 1200 250; shot bh03_pagina2 3

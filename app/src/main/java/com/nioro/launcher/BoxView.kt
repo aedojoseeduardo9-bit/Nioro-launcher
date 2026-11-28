@@ -529,6 +529,13 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
             val (top, bottom) = Compat.bars(insets)
             cutT = max(cutT, top)
             cutB = max(cutB, bottom)
+            // girado (para editar), la barra de navegación puede quedar a un lado
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                val sb = insets.getInsets(WindowInsets.Type.systemBars())
+                val sides = max(sb.left, sb.right)
+                cutL = max(cutL, sides)
+                cutR = max(cutR, sides)
+            }
         }
         layoutGrid()
         invalidate()
