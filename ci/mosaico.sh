@@ -22,6 +22,7 @@ timeout 20 adb shell input swipe 540 700 540 2000 200; sleep 1
 timeout 20 adb shell input swipe 540 700 540 2000 200; sleep 1
 timeout 20 adb shell input tap 108 309; shot m07_busqueda 2
 timeout 20 adb shell input text "c"; shot m08_busqueda_c 2
+timeout 20 adb shell input text "zspotify"; shot m08b_no_encontrada 2
 back; back; sleep 1
 hold 500 1278; shot m09_menu 2; back; sleep 1
 back; shot m10_vuelta_inicio 2
@@ -33,6 +34,9 @@ g_abrir() { timeout 20 adb shell input tap 280 420; }
 REC_S=3 FPS=10 mrec mv1_torniquete g_abrir; back; sleep 2
 g_lista() { timeout 20 adb shell input swipe 980 1300 120 1300 400; }
 REC_S=3 mrec mv2_a_la_lista g_lista
+# barra de búsqueda del menú de apps: algo que no está instalado (botones de Play Store y Google)
+prefs 2; start; swipe_up; sleep 2; timeout 20 adb shell input tap 540 255; sleep 1
+timeout 20 adb shell input text "spotify"; shot d01_sin_resultados 2; back; back
 echo "-- cierres de Nioro (Mosaico)"
 adb logcat -d -s AndroidRuntime:E | grep -A30 "FATAL EXCEPTION" | head -60
 
