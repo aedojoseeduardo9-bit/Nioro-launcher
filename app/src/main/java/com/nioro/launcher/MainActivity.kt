@@ -25,6 +25,8 @@ class MainActivity : Activity() {
         const val EXTRA_BOX = "box"
         /** abre el menú de todas las apps al llegar al inicio (desde Nioro Box) */
         const val EXTRA_APPS = "apps"
+        /** abrir el inicio directamente en «Quitar apps» (Tarjetas, Barra lateral, Minimalista y Zen) */
+        const val EXTRA_REMOVE = "quitar"
     }
 
     /** Nioro Box como pantalla de inicio (modo de pantalla «Nioro Box») */
@@ -52,6 +54,12 @@ class MainActivity : Activity() {
     private var resumed = false
     private var wasStopped = false
     private val overlayGuard = Runnable { if (overlay.active) overlay.hide() }
+    /**
+     * Seguro al abrir: la app se lanza cuando la animación llega a cierto punto. Si el sistema frena los
+     * fotogramas del launcher (MIUI, Funtouch, EMUI... justo al volver de otra app), la app no se abría y la
+     * capa de la animación tapaba el inicio: ya no se podía abrir nada. Ahora se lanza igual a los 450 ms.
+     */
+    private val launchWatch = Runnable { overlay.fireNow() }
     /** si al final no se abrió la vista de apps, la foto preparada se descarta (podría quedar vieja) */
     private val dropWarm = Runnable { if (drawerP == 0f && recentsP == 0f) backdrop.release() }
     private val calmDown = Runnable { Compat.applyRefreshRate(this, false) }
@@ -158,6 +166,7 @@ class MainActivity : Activity() {
         root.postDelayed({ CrashGuard.markStable() }, 60_000L)
         // «abrir Nioro Box» (atajo o pruebas automáticas): el inicio con la extra box=true abre el panel
         if (intent?.getBooleanExtra(EXTRA_BOX, false) == true) root.postDelayed({ if (!isDestroyed) Box.open(this) }, 400L)
+        if (intent?.getBooleanExtra(EXTRA_REMOVE, false) == true) enterRemoveWhenReady(12)
         // modo de pantalla «Nioro Box»: el panel es la pantalla de inicio
         if (ScreenModes.mode() == ScreenModes.BOX) showBox()
         try {
@@ -219,7 +228,14 @@ class MainActivity : Activity() {
         }
     }
 
+    private var runningT = 0L
+
+    /** puntos de apps abiertas del dock: leer el historial de uso cuesta, así que como mucho cada 10 s */
     private fun refreshRunning() {
+        if (!S.b(S.K_DOTS)) return
+        val t = android.os.SystemClock.uptimeMillis()
+        if (t - runningT < 10_000L) return
+        runningT = t
         val ctx = applicationContext
         runBg {
             val set = try { Recents.recentPackages(ctx) } catch (t: Throwable) { emptySet() }
@@ -401,7 +417,8 @@ class MainActivity : Activity() {
     private fun updateBackdrop() {
         val p = maxOf(drawerP, recentsP)
         home.setDrawerProgress(p)
-        val blurOn = Prefs.blur && !Prefs.saver && !CrashGuard.safeMode
+        // con el ahorro de batería del sistema, sin desenfoque (lo hace la GPU y gasta)
+        val blurOn = Prefs.blur && !Prefs.saver && !CrashGuard.safeMode && !Compat.powerSave(this)
         if (p > 0.001f) {
             // vistas a pantalla completa: el inicio se desvanece casi del todo para que sus iconos
             // no se mezclen con los del cajón mientras sube con el dedo (rejilla y abanico lo dejan ver)
@@ -447,9 +464,15 @@ class MainActivity : Activity() {
         if (src.width() < 2f) src.set(root.width / 2f - 40f, root.height / 2f - 40f, root.width / 2f + 40f, root.height / 2f + 40f)
         fx.burst(S.i(S.FX_OPEN), src.centerX(), src.centerY(), 1.7f)
         overlay.start(e, src, style) { doStart(e) }
+        root.removeCallbacks(launchWatch)
+        root.postDelayed(launchWatch, 450L)
+        // y la capa nunca se queda tapando el inicio (por si la app ni siquiera llega a abrirse)
+        root.removeCallbacks(overlayGuard)
+        root.postDelayed(overlayGuard, 3500L)
     }
 
     private fun doStart(e: AppEntry) {
+        root.removeCallbacks(launchWatch)
         try {
             val opts = ActivityOptions.makeCustomAnimation(this, R.anim.zoom_in_soft, R.anim.stay)
             startActivity(AppRepo.intentFor(e), opts.toBundle())
@@ -469,8 +492,12 @@ class MainActivity : Activity() {
         val items = ArrayList<MenuView.Item>()
         val homeKeys = Prefs.homeKeys()
         val dockKeys = Prefs.dockKeys()
-        if (e.key in homeKeys) {
-            items.add(MenuView.Item("Quitar del inicio", Glyphs.MINUS) {
+        if (where == 2 && screen.canRemove) {
+            // Tarjetas, Barra lateral, Minimalista y Zen: la pantalla ya enseña las apps; quitarla, al instante
+            items.add(MenuView.Item("Quitar de la pantalla", Glyphs.TRASH) { removeFromScreen(e) })
+        } else if (e.key in homeKeys) {
+            // en «Sin cajón» el inicio es el único sitio de las apps: quitarla la perdería
+            if (ScreenModes.mode() != ScreenModes.NO_DRAWER) items.add(MenuView.Item("Quitar del inicio", Glyphs.MINUS) {
                 val l = Prefs.homeKeys()
                 HomeSlots.remove(l, e.key)
                 Prefs.setHomeKeys(l)
@@ -621,6 +648,7 @@ class MainActivity : Activity() {
         // nada pendiente que se ejecute con la actividad ya cerrada
         root.removeCallbacks(calmDown)
         root.removeCallbacks(overlayGuard)
+        root.removeCallbacks(launchWatch)
         root.removeCallbacks(dropWarm)
         root.removeCallbacks(autoUpdate)
         bg.shutdown()
@@ -639,6 +667,8 @@ class MainActivity : Activity() {
             } catch (t: Throwable) {
             }
         })
+        // Tarjetas, Barra lateral, Minimalista y Zen: basurero en todas las apps a la vez
+        if (screen.canRemove) items.add(0, MenuView.Item("Quitar apps", Glyphs.TRASH) { screen.setRemoving(true) })
         items.add(MenuView.Item("Vista de apps: siguiente estilo", Glyphs.GRID) {
             Prefs.drawerStyle = (Prefs.drawerStyle + 1) % SettingsActivity.DRAWER.size
             drawer.styleChanged()
@@ -771,6 +801,45 @@ class MainActivity : Activity() {
         override fun onClose() {}
         override fun onTouchStart() = menu.dismiss()
         override fun onAddHome(e: AppEntry) = drawerCb.onAddHome(e)
+        override fun onRemove(e: AppEntry) = removeFromScreen(e)
+    }
+
+    private var removedHint = false
+
+    /** entra en «Quitar apps» en cuanto la pantalla del modo esté lista (las apps se cargan aparte) */
+    private fun enterRemoveWhenReady(tries: Int) {
+        root.postDelayed({
+            if (isDestroyed) return@postDelayed
+            if (screen.canRemove) screen.setRemoving(true) else if (tries > 0) enterRemoveWhenReady(tries - 1)
+        }, 400L)
+    }
+
+    /**
+     * Quita una app de la pantalla de inicio en los modos sin páginas de iconos (Tarjetas, Barra lateral,
+     * Minimalista y Zen), al instante. Como esos modos enseñan todas las apps, quitarla es ocultarla
+     * (se recupera en Ajustes); en el Zen con «Favoritas», solo deja de ser favorita.
+     */
+    private fun removeFromScreen(e: AppEntry) {
+        val zenFav = ScreenModes.mode() == ScreenModes.ZEN && S.i(S.ZW_APPS) == 0
+        val hk = Prefs.homeKeys()
+        HomeSlots.remove(hk, e.key)
+        Prefs.setHomeKeys(hk)
+        Prefs.setDockKeys(Prefs.dockKeys().filter { it != e.key })
+        val stuck = Prefs.windStuck()
+        if (stuck.remove(e.key) != null) Prefs.setWindStuck(stuck)
+        if (!zenFav) {
+            val h = Prefs.hidden()
+            if (e.key !in h) h.add(e.key)
+            Prefs.setHidden(h)
+            if (!removedHint) {
+                removedHint = true
+                Toast.makeText(this, "Quitada. Vuelve a mostrarla en Ajustes › Pantalla de inicio › Mostrar apps ocultas", Toast.LENGTH_LONG).show()
+            }
+        }
+        Hx.fire(root, S.HE_SETTING)
+        home.reload()
+        drawer.refreshData()
+        screen.refreshData()
     }
 
     /**

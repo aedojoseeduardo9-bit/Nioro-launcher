@@ -92,6 +92,11 @@ object Box {
 
     // ---------------------------------------------------------------- Páginas
     class Item(var type: String, var x: Int, var y: Int, var w: Int, var h: Int) {
+        // colocación propia en vertical (6 columnas); -1 = automática, en orden de lectura
+        var px = -1
+        var py = -1
+        var pw = -1
+        var ph = -1
         // posición en la cuadrícula que se está mostrando (en vertical se recoloca sola)
         var gx = x
         var gy = y
@@ -181,6 +186,12 @@ object Box {
                         if (!known(t)) continue
                         val item = Item(t, a.getInt(1), a.getInt(2), a.getInt(3), a.getInt(4))
                         clampItem(item)
+                        if (a.length() >= 9) {
+                            item.px = a.optInt(5, -1)
+                            item.py = a.optInt(6, -1)
+                            item.pw = a.optInt(7, -1)
+                            item.ph = a.optInt(8, -1)
+                        }
                         p.items.add(item)
                     }
                     out.add(p)
@@ -206,6 +217,12 @@ object Box {
                 a.put(it.y)
                 a.put(it.w)
                 a.put(it.h)
+                if (it.pw > 0) {
+                    a.put(it.px)
+                    a.put(it.py)
+                    a.put(it.pw)
+                    a.put(it.ph)
+                }
                 list.put(a)
             }
             o.put("i", list)

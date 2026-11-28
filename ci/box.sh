@@ -100,5 +100,45 @@ shot bh01_inicio_box 1
 back; shot bh02_tras_atras 2
 timeout 20 adb shell input swipe 950 1200 100 1200 250; shot bh03_pagina2 3
 timeout 20 adb shell input keyevent 3; sleep 3; shot bh04_tecla_inicio 1
+# editar en vertical: no debe girar; la lista de widgets, grande y desplazable
+SVALS="$B,home.screen=7" prefs 0; boxpages "Inicio del móvil"; start; sleep 4
+hold 540 1300; shot bh05_editar_vertical 2
+timeout 20 adb shell input tap 190 222; shot bh06_lista_widgets 2
+timeout 20 adb shell input swipe 540 1900 540 800 500; shot bh07_lista_desplazada 2
+back; sleep 1; back; sleep 2
+# (am start -S: el launcher es el inicio y Android lo reabre al pararlo, antes de copiar los ajustes;
+#  con -S se para otra vez y arranca ya con los ajustes nuevos)
+fstart() { timeout 60 adb shell am start -S -W -n $P/.MainActivity "$@" > /dev/null 2>&1; sleep 9; }
+# abrir una app, cerrarla y volver a abrirla (3 veces): cada vez debe quedar delante la app, no el launcher
+echo "== abrir, cerrar y volver a abrir"
+SVALS="home.screen=0" prefs 0; fstart; shot bq00_clasico 1
+for k in 1 2 3; do
+  timeout 20 adb shell input tap 135 700; sleep 3
+  echo "vez $k: $(timeout 20 adb shell dumpsys window | grep -m1 mCurrentFocus | tr -d '\r')"
+  back; sleep 2
+done
+# lo mismo desde la vista de apps
+for k in 1 2; do
+  swipe_up; sleep 2; timeout 20 adb shell input tap 135 700; sleep 3
+  echo "vista de apps, vez $k: $(timeout 20 adb shell dumpsys window | grep -m1 mCurrentFocus | tr -d '\r')"
+  back; sleep 2
+done
+# basurero en Tarjetas, Barra lateral y Minimalista (modo «Quitar apps») y nada en «Sin cajón»
+SVALS="home.screen=3" prefs 0; fstart --ez quitar true; shot bq01_quitar_tarjetas 1
+SVALS="home.screen=6" prefs 0; fstart --ez quitar true; shot bq02_quitar_barra 1
+SVALS="home.screen=4" prefs 0; fstart --ez quitar true; shot bq03_quitar_minimal 1
+SVALS="home.screen=1" prefs 0; fstart; hold 540 1750; shot bq04_sin_cajon_edicion 2; back
+SVALS="home.screen=0" prefs 0; fstart; hold 540 1750; shot bq05_clasico_edicion 2
+# tocar el basurero del primer icono (Teléfono): debe desaparecer del inicio
+timeout 20 adb shell input tap 178 711; sleep 2; shot bq06_clasico_quitado 1; back
+echo "-- cierres (basurero y reabrir)"
+adb logcat -d -s AndroidRuntime:E | grep -A30 "FATAL EXCEPTION" | head -60
+# Ajustes > Pantalla de inicio: solo los ajustes del modo elegido
+timeout 60 adb shell am start -S -W -n $P/.SettingsActivity --ei page 0 > /dev/null 2>&1; sleep 6
+timeout 20 adb shell input swipe 540 1900 540 700 500; sleep 2; shot bh08_ajustes_modo_box 1
+SVALS="$B,home.screen=2" prefs 0; timeout 60 adb shell am start -S -W -n $P/.SettingsActivity --ei page 0 > /dev/null 2>&1; sleep 6
+timeout 20 adb shell input swipe 540 1900 540 700 500; sleep 2; shot bh09_ajustes_modo_mosaico 1
+SVALS="$B,home.screen=0" prefs 0; timeout 60 adb shell am start -S -W -n $P/.SettingsActivity --ei page 0 > /dev/null 2>&1; sleep 6
+timeout 20 adb shell input swipe 540 1900 540 700 500; sleep 2; shot bh10_ajustes_modo_clasico 1
 echo "-- cierres (Box como inicio)"
 adb logcat -d -s AndroidRuntime:E | grep -A30 "FATAL EXCEPTION" | head -60

@@ -76,6 +76,15 @@ class OpenOverlay(ctx: Context) : View(ctx) {
         invalidate()
     }
 
+    /** lanza ya la app si la animación no llegó a hacerlo (fotogramas frenados por la capa del fabricante) */
+    fun fireNow() {
+        if (!active || fired) return
+        fired = true
+        val l = onLaunch
+        onLaunch = null
+        l?.invoke()
+    }
+
     fun hide() {
         active = false
         ticker.stop()

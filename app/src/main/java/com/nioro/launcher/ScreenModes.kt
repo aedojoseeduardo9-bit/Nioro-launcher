@@ -124,6 +124,8 @@ class ScreenHost(ctx: Context) : FrameLayout(ctx) {
                     override fun onClose() {}
                     override fun onTouchStart() { listener?.onTouchStart() }
                     override fun onAddHome(e: AppEntry) { listener?.onAddHome(e) }
+                    override fun onRemove(e: AppEntry) { listener?.onRemove(e) }
+                    override fun onRemoveDone() { listener?.onRemoveDone() }
                 }
                 addView(v, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
                 view = v
@@ -138,12 +140,32 @@ class ScreenHost(ctx: Context) : FrameLayout(ctx) {
         view?.setData(AppRepo.sorted(AppRepo.visible()), AppRepo.sorted(AppRepo.apps))
     }
 
-    /** botón atrás: el Mosaico cierra primero lo que tenga abierto (menú, letras, búsqueda, lista...) */
-    fun back(): Boolean = (view as? MetroView)?.back() == true
-    /** botón de inicio: el Mosaico vuelve a sus mosaicos; true si había algo que cerrar */
-    fun home(): Boolean = (view as? MetroView)?.home() == true
+    /** ¿el modo actual tiene «Quitar apps» (basurero en todas las apps)? */
+    val canRemove: Boolean get() = view?.canRemove == true
+    val removing: Boolean get() = view?.removing == true
+    fun setRemoving(on: Boolean) {
+        view?.setRemoving(on)
+    }
+
+    /** botón atrás: primero sale de «Quitar apps»; el Mosaico cierra lo que tenga abierto (menú, letras, búsqueda...) */
+    fun back(): Boolean {
+        if (removing) {
+            setRemoving(false)
+            return true
+        }
+        return (view as? MetroView)?.back() == true
+    }
+    /** botón de inicio: sale de «Quitar apps»; el Mosaico vuelve a sus mosaicos; true si había algo que cerrar */
+    fun home(): Boolean {
+        if (removing) {
+            setRemoving(false)
+            return true
+        }
+        return (view as? MetroView)?.home() == true
+    }
     /** el launcher deja de verse */
     fun stopped() {
+        setRemoving(false)
         (view as? MetroView)?.closeOverlays()
     }
 

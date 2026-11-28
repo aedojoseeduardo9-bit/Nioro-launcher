@@ -604,6 +604,9 @@ class HomeView(ctx: Context) : View(ctx) {
 
     /** pasa un toque de pantalla a coordenadas del contenido encogido del modo edición */
     private fun editScale(): Float = 1f - (1f - S.p(S.E_SCALE)) * editSp.value
+    /** en «Sin cajón» las apps solo viven en el inicio: no se pueden quitar (se perderían) */
+    private fun canRemoveIcons(): Boolean = ScreenModes.mode() != ScreenModes.NO_DRAWER
+
     private fun toContentX(x: Float): Float = width / 2f + (x - width / 2f) / editScale()
     private fun toContentY(y: Float): Float = editPivotY() + (y - editPivotY()) / editScale()
 
@@ -2417,7 +2420,7 @@ class HomeView(ctx: Context) : View(ctx) {
                     al *= itx.alpha
                 }
                 drawIconAt(c, e, cx, cy, iconPx * sc, al, true)
-                if (ed > 0.01f) {
+                if (ed > 0.01f && canRemoveIcons()) {
                     // botón basurero (rojo) para quitar el icono del inicio: aparecen en cascada, inflándose
                     val bq = pop(clamp01((ed - 0.1f - min(local, 15) * 0.02f) / 0.5f))
                     val ba = clamp01(bq * 1.5f) * al
@@ -2645,7 +2648,7 @@ class HomeView(ctx: Context) : View(ctx) {
         val k = dragKey ?: return
         if (touchMode != M_DRAG) return
         val e = AppRepo.get(k) ?: return
-        if (!dragFromDock && S.b(S.H_REMOVE_DRAG)) {
+        if (!dragFromDock && S.b(S.H_REMOVE_DRAG) && canRemoveIcons()) {
             // el basurero se ve desde que empiezas a arrastrar; encima de él se pone rojo y crece
             val over = dragY < insetTop + dp(80f)
             val grow = if (over) dp(10f) else 0f
@@ -2805,7 +2808,8 @@ class HomeView(ctx: Context) : View(ctx) {
             removePage(pg)
             return true
         }
-        // botón "−" de un icono (zona generosa alrededor de la esquina)
+        // botón basurero de un icono (zona generosa alrededor de la esquina); en «Sin cajón» no hay
+        if (!canRemoveIcons()) return false
         val start = pg * cap
         val end = min(homeKeys.size, start + cap)
         for (idx in start until end) {
@@ -2829,6 +2833,12 @@ class HomeView(ctx: Context) : View(ctx) {
 
     override fun onTouchEvent(ev: MotionEvent): Boolean {
         if (isClockEditing) return clockEditTouch(ev)
+        // seguro: si una animación de cierre se quedó congelada (el sistema paró la app a medias),
+        // se termina ya; si no, el inicio ignoraría los toques para siempre
+        if (!ticker.isRunning) {
+            if (clockEd.target < 0.5f && clockEd.value > 0.001f) clockEd.snap(0f)
+            if (editSp.target < 0.5f && editSp.value > 0.001f) editSp.snap(0f)
+        }
         // mientras el editor del reloj se cierra no se tocan iconos por accidente
         if (clockEd.value > 0.05f) return true
         if (isEditing) return editTouch(ev)
@@ -3150,7 +3160,7 @@ class HomeView(ctx: Context) : View(ctx) {
         val key = dragKey ?: return
         val de = AppRepo.get(key)
         if (!dragFromDock) {
-            if (y < insetTop + dp(80f) && S.b(S.H_REMOVE_DRAG)) {
+            if (y < insetTop + dp(80f) && S.b(S.H_REMOVE_DRAG) && canRemoveIcons()) {
                 iconFromFinger(key, de)
                 makeGhost(key)
                 HomeSlots.remove(homeKeys, key)

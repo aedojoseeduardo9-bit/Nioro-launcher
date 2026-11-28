@@ -29,6 +29,10 @@ abstract class AppsView(ctx: Context) : View(ctx) {
         fun onPull(k: Float) {}
         /** deslizar una app (Playlist): añadirla al inicio */
         fun onAddHome(e: AppEntry) {}
+        /** modo «Quitar apps»: se tocó el basurero de esta app */
+        fun onRemove(e: AppEntry) {}
+        /** se salió del modo «Quitar apps» (botón Listo) */
+        fun onRemoveDone() {}
     }
 
     var listener: Listener? = null
@@ -69,6 +73,78 @@ abstract class AppsView(ctx: Context) : View(ctx) {
     /** zona de iconos de esta vista (S.IA_*) para sus ajustes propios */
     abstract val iconArea: Int
     protected val longMs: Long get() = S.f(S.G_ICON_LONG_MS).toLong()
+
+    // ---------------------------------------------------------------- Quitar apps
+    /** ¿este modo de inicio tiene el modo «Quitar apps» (basurero en todas las apps a la vez)? */
+    open val canRemove: Boolean get() = false
+    var removing = false
+        private set
+    protected val removeSp: SpringValue = ticker.add(SpringValue(0f, 320f, 26f, 0.002f))
+    private val badgeP = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val doneTx = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFFFFFFF.toInt()
+        textAlign = Paint.Align.CENTER
+        typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 600, false)
+    }
+    protected val doneR = RectF()
+
+    fun setRemoving(on: Boolean) {
+        if (on && !canRemove) return
+        if (on == removing) return
+        removing = on
+        removeSp.to(if (on) 1f else 0f)
+        unpress()
+        ticker.kick()
+        invalidate()
+    }
+
+    /** basurero rojo de una app (centro en x, y) */
+    protected fun drawBadge(c: android.graphics.Canvas, x: Float, y: Float) {
+        val a = clamp01(removeSp.value)
+        if (a < 0.01f) return
+        badgeP.color = 0xFFEF4444.toInt()
+        badgeP.alpha = (245f * a).toInt()
+        c.drawCircle(x, y, dp(13f) * a, badgeP)
+        Glyphs.draw(c, Glyphs.TRASH, x, y, dp(16f) * a, 0xFFFFFFFF.toInt(), a)
+    }
+
+    /** dónde va «Listo»: -1 a la izquierda, 0 en el centro, 1 a la derecha (para no tapar nombres) */
+    protected open val doneSide: Int get() = 0
+
+    /** botón «Listo» abajo, para salir del modo «Quitar apps» */
+    protected fun drawDone(c: android.graphics.Canvas) {
+        val a = clamp01(removeSp.value)
+        if (a < 0.01f) return
+        val bottom = height - insetBottom
+        val w = dp(132f)
+        val h = dp(44f)
+        val cx = when (doneSide) {
+            -1 -> dp(20f) + w / 2f
+            1 -> width - dp(20f) - w / 2f
+            else -> width / 2f
+        }
+        doneR.set(cx - w / 2f, bottom - h - dp(16f) + (1f - a) * dp(24f), cx + w / 2f, bottom - dp(16f) + (1f - a) * dp(24f))
+        badgeP.color = OneColors.ACCENT
+        badgeP.alpha = (240f * a).toInt()
+        c.drawRoundRect(doneR, h / 2f, h / 2f, badgeP)
+        doneTx.textSize = dp(16f)
+        doneTx.alpha = (255f * a).toInt()
+        c.drawText("Listo", doneR.centerX(), doneR.centerY() + dp(5.5f), doneTx)
+    }
+
+    /** toque en el modo «Quitar apps»: Listo o el basurero de la app [e] (null = ninguna) */
+    protected fun removeTap(x: Float, y: Float, e: AppEntry?): Boolean {
+        if (doneR.contains(x, y)) {
+            setRemoving(false)
+            listener?.onRemoveDone()
+            return true
+        }
+        if (e != null) {
+            listener?.onRemove(e)
+            return true
+        }
+        return false
+    }
     private var allApps: List<AppEntry> = emptyList()
     private var pressKey: String? = null
 

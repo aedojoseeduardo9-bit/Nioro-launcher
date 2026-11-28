@@ -15,6 +15,24 @@ object Compat {
      *  - en reposo se deja al sistema elegir (One UI baja a 10-60 Hz y ahorra batería);
      *  - en modo ahorro se pide 60 Hz siempre.
      */
+    /** ¿el ahorro de batería del sistema está activado? (Samsung, Xiaomi, Huawei, Vivo, TCL... todos lo tienen) */
+    fun powerSave(ctx: android.content.Context): Boolean {
+        // se pregunta como mucho cada 5 s (se usa también mientras algo se mueve)
+        val t = android.os.SystemClock.uptimeMillis()
+        if (t - saveT > 5_000L) {
+            saveT = t
+            saveOn = try {
+                (ctx.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager).isPowerSaveMode
+            } catch (e: Throwable) {
+                false
+            }
+        }
+        return saveOn
+    }
+
+    private var saveT = -10_000L
+    private var saveOn = false
+
     fun applyRefreshRate(act: Activity, animating: Boolean = false) {
         try {
             @Suppress("DEPRECATION")
@@ -26,7 +44,7 @@ object Compat {
             }
             val wantId = when {
                 same.size < 2 -> 0
-                Prefs.saver -> (same.minByOrNull { abs(it.refreshRate - 60f) } ?: cur).modeId
+                Prefs.saver || powerSave(act) -> (same.minByOrNull { abs(it.refreshRate - 60f) } ?: cur).modeId
                 animating -> {
                     val cap = when (S.i(S.P_FPS_CAP)) { 1 -> 91f; 2 -> 61f; else -> 1000f }
                     (same.filter { it.refreshRate <= cap }.maxByOrNull { it.refreshRate } ?: same.minByOrNull { it.refreshRate } ?: cur).modeId
