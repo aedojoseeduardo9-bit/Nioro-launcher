@@ -103,7 +103,7 @@ timeout 20 adb shell input keyevent 3; sleep 3; shot bh04_tecla_inicio 1
 # editar en vertical: no debe girar; la lista de widgets, grande y desplazable
 SVALS="$B,home.screen=7" prefs 0; boxpages "Inicio del móvil"; start; sleep 4
 hold 540 1300; shot bh05_editar_vertical 2
-timeout 20 adb shell input tap 190 170; shot bh06_lista_widgets 2
+timeout 20 adb shell input tap 190 222; shot bh06_lista_widgets 2
 timeout 20 adb shell input swipe 540 1900 540 800 500; shot bh07_lista_desplazada 2
 back; sleep 1; back; sleep 2
 # Ajustes > Pantalla de inicio: solo los ajustes del modo elegido
