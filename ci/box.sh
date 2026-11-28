@@ -29,6 +29,8 @@ bopen "box.night=2,box.nightfrom=0,box.nightto=23"; shot b08_noche 2
 bopen "box.look=1,box.bg=1"; shot b09_redondeadas_negro 2
 bopen "box.look=4,box.bg=2"; shot b10_continuo_azul 2
 bopen "box.orient=1"; shot b11_vertical 3
+timeout 20 adb shell input swipe 950 1200 100 1200 250; shot b12_vertical_ambiente 3
+timeout 20 adb shell input swipe 950 1200 100 1200 250; shot b13_vertical_diario 3
 back
 echo "-- cierres de Nioro (Box)"
 adb logcat -d -s AndroidRuntime:E | grep -A30 "FATAL EXCEPTION" | head -60

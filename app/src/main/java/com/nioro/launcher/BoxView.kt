@@ -485,17 +485,20 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
     private val occ = Array(64) { BooleanArray(6) }
     private val sorted = ArrayList<Box.Item>()
 
-    /** en vertical los widgets se recolocan en 6 columnas, en orden de lectura; devuelve las filas usadas */
-    private fun relayoutPortrait(): Int {
-        var maxRows = 0
+    /**
+     * En vertical los widgets se recolocan en 6 columnas, en orden de lectura: los anchos pasan a
+     * pantalla completa (6) o media (3) y la altura se limita a 4 filas. Cada página guarda sus filas.
+     */
+    private fun relayoutPortrait() {
         for (p in pages) {
+            var maxRows = 0
             for (row in occ) java.util.Arrays.fill(row, false)
             sorted.clear()
             sorted.addAll(p.items)
             sorted.sortWith(Comparator { a, b -> if (a.y != b.y) a.y - b.y else a.x - b.x })
             for (it in sorted) {
-                val w = min(it.w, 6)
-                val h = it.h
+                val w = if (it.w >= 6) 6 else 3
+                val h = min(it.h, 4)
                 var placed = false
                 var y = 0
                 while (!placed && y + h <= occ.size) {
@@ -515,8 +518,8 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
                 }
                 if (!placed) it.gw = 0
             }
+            p.rows = max(12, maxRows)
         }
-        return maxRows
     }
 
     private fun free(x: Int, y: Int, w: Int, h: Int): Boolean {
@@ -531,10 +534,12 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
         val port = H > W && !editing
         if (port) {
             gc = 6
-            gr = max(12, relayoutPortrait())
+            relayoutPortrait()
+            gr = pages.getOrNull(cur)?.rows ?: 12
         } else {
             gc = Box.COLS
             gr = Box.ROWS
+            for (p in pages) p.rows = Box.ROWS
             for (p in pages) for (it in p.items) {
                 it.gx = it.x
                 it.gy = it.y
@@ -653,6 +658,10 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
     }
 
     private fun drawPage(c: Canvas, p: Box.Page, current: Boolean) {
+        if (p.rows != gr) {
+            gr = p.rows
+            ch = (area.height() + gap) / gr
+        }
         if (look == 4 && p.items.isNotEmpty()) {
             fill.color = 0x0DFFFFFF
             c.drawRoundRect(area, dp(18f), dp(18f), fill)

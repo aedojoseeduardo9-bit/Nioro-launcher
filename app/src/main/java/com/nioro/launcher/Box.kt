@@ -88,7 +88,10 @@ object Box {
         var gh = h
     }
 
-    class Page(var name: String, val items: ArrayList<Item> = ArrayList())
+    class Page(var name: String, val items: ArrayList<Item> = ArrayList()) {
+        /** filas que ocupa en vertical (se calcula al colocar los widgets) */
+        var rows = ROWS
+    }
 
     class Template(val name: String, val desc: String, private val spec: String) {
         fun build(): Page = Page(name, parse(spec))
