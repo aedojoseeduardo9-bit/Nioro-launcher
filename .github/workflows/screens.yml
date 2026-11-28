@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       solo:
-        description: "Solo una parte de las capturas (mosaico) o vacío para todas"
+        description: "Solo una parte de las capturas (mosaico o box) o vacío para todas"
         required: false
         default: ""
 

@@ -20,6 +20,11 @@ import android.widget.Toast
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
+    companion object {
+        /** abre el panel Nioro Box al llegar al inicio */
+        const val EXTRA_BOX = "box"
+    }
+
 
     private lateinit var root: FrameLayout
     private lateinit var home: HomeView
@@ -44,6 +49,16 @@ class MainActivity : Activity() {
     /** si al final no se abrió la vista de apps, la foto preparada se descarta (podría quedar vieja) */
     private val dropWarm = Runnable { if (drawerP == 0f && recentsP == 0f) backdrop.release() }
     private val calmDown = Runnable { Compat.applyRefreshRate(this, false) }
+
+    /** al conectar el cargador con el inicio a la vista, el modo Box abre el panel de escritorio */
+    private val powerReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            if (i.action == Intent.ACTION_POWER_CONNECTED && Box.on()) {
+                // solo si se está viendo el inicio: nunca interrumpe a otra app
+                root.postDelayed({ if (!isDestroyed && resumed) Box.onPowerConnected(this@MainActivity) }, 700L)
+            }
+        }
+    }
 
     private val pkgReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
@@ -125,6 +140,9 @@ class MainActivity : Activity() {
         f.addDataScheme("package")
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(pkgReceiver, f, Context.RECEIVER_EXPORTED)
         else registerReceiver(pkgReceiver, f)
+        val pf = IntentFilter(Intent.ACTION_POWER_CONNECTED)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(powerReceiver, pf, Context.RECEIVER_EXPORTED)
+        else registerReceiver(powerReceiver, pf)
 
         reloadApps()
         if (CrashGuard.safeMode) {
@@ -132,6 +150,8 @@ class MainActivity : Activity() {
         }
         // tras un minuto funcionando bien se olvidan los cierres anteriores
         root.postDelayed({ CrashGuard.markStable() }, 60_000L)
+        // «abrir Nioro Box» (atajo o pruebas automáticas): el inicio con la extra box=true abre el panel
+        if (intent?.getBooleanExtra(EXTRA_BOX, false) == true) root.postDelayed({ if (!isDestroyed) Box.open(this) }, 400L)
         try {
             (getSystemService(Context.CAMERA_SERVICE) as android.hardware.camera2.CameraManager).registerTorchCallback(torchCb, null)
             torchReg = true
@@ -269,8 +289,15 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
-        // Botón/gesto de inicio estando ya en el launcher.
-        if (intent?.action == Intent.ACTION_MAIN && resumed) {
+        if (intent?.getBooleanExtra(EXTRA_BOX, false) == true) {
+            root.postDelayed({ if (!isDestroyed) Box.open(this) }, 400L)
+            return
+        }
+        // Botón/gesto de inicio estando ya en el launcher. Android 10+ pausa el inicio justo antes de
+        // entregarle la pulsación (aquí «resumed» ya es false), así que, como el launcher de Android, se mira
+        // si su ventana tenía el foco y si no viene de otra app (BROUGHT_TO_FRONT).
+        val fromOtherApp = intent != null && (intent.flags and Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT) != 0
+        if (intent?.action == Intent.ACTION_MAIN && (resumed || hasWindowFocus()) && !fromOtherApp) {
             when {
                 menu.showing -> menu.dismiss()
                 home.isClockEditing -> home.exitClockEdit()
@@ -278,6 +305,8 @@ class MainActivity : Activity() {
                 recents.isOpen -> recents.close()
                 drawer.isOpen -> drawer.close()
                 screen.home() -> {}
+                // modo Box: Inicio pulsado estando ya en el inicio abre el panel de escritorio
+                Box.onHomeAgain(this) -> {}
                 else -> runGesture(S.G_HOME)
             }
         }
@@ -516,6 +545,7 @@ class MainActivity : Activity() {
         } catch (t: Throwable) {
         }
         try { unregisterReceiver(pkgReceiver) } catch (t: Throwable) {}
+        try { unregisterReceiver(powerReceiver) } catch (t: Throwable) {}
         // nada pendiente que se ejecute con la actividad ya cerrada
         root.removeCallbacks(calmDown)
         root.removeCallbacks(overlayGuard)
