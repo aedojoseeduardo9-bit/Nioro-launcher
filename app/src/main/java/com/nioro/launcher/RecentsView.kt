@@ -715,7 +715,23 @@ class RecentsView(ctx: Context) : View0(ctx) {
         drawIcon(c, e, rr.left + dp(4f) + hs / 2f, hy, hs, al)
         title.alpha = Tx.alpha(S.TX_RECENT, al)
         title.textAlign = Paint.Align.LEFT
-        c.drawText(Tx.str(S.TX_RECENT, e.label), rr.left + dp(12f) + hs, hy + dp(5f) + Tx.dy(S.TX_RECENT), title)
+        c.drawText(fitTitle(e, cardW() - hs - dp(20f)), rr.left + dp(12f) + hs, hy + dp(5f) + Tx.dy(S.TX_RECENT), title)
+    }
+
+    /** nombre recortado con "…" al ancho de la tarjeta (se calcula una vez por app, no en cada fotograma) */
+    private val titleFit = HashMap<String, String>()
+    private var titleFitKey = 0f
+
+    private fun fitTitle(e: AppEntry, maxW: Float): String {
+        val k = title.textSize * 10_000f + maxW
+        if (k != titleFitKey) {
+            titleFit.clear()
+            titleFitKey = k
+        }
+        return titleFit.getOrPut(e.key) {
+            android.text.TextUtils.ellipsize(Tx.str(S.TX_RECENT, e.label), android.text.TextPaint(title), max(dp(40f), maxW),
+                android.text.TextUtils.TruncateAt.END).toString()
+        }
     }
 
     private fun drawIcon(c: Canvas, e: AppEntry, cx: Float, cy: Float, size: Float, a: Float) {

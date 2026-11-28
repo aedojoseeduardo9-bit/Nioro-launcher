@@ -136,7 +136,8 @@ class FanView(ctx: Context) : AppsView(ctx) {
             val size = iconSize * sc
             drawIcon(c, e, cx, cy, size, al)
             if (Prefs.labels && S.b(S.FAN_LABELS) && S.b(S.DR_LABELS) && q > 0.6f) {
-                val text = Tx.str(S.TX_FAN, e.label)
+                // nombre largo: "…" al final en lugar de cortarse a media letra contra el borde de la píldora
+                val text = fitLabel(e, width * 0.55f - dp(26f))
                 val tw = min(labelPaint.measureText(text) + dp(26f), width * 0.55f)
                 val onRight = when (S.i(S.FAN_SIDE)) { 1 -> false; 2 -> true; else -> cx < width / 2f }
                 if (onRight) {
@@ -156,6 +157,21 @@ class FanView(ctx: Context) : AppsView(ctx) {
                 c.drawText(text, rectTmp.left + dp(13f), cy + dp(5.5f), labelPaint)
                 c.restore()
             }
+        }
+    }
+
+    private val labelFit = HashMap<String, String>()
+    private var labelFitKey = 0f
+
+    private fun fitLabel(e: AppEntry, maxW: Float): String {
+        val k = labelPaint.textSize * 10_000f + maxW
+        if (k != labelFitKey) {
+            labelFit.clear()
+            labelFitKey = k
+        }
+        return labelFit.getOrPut(e.key) {
+            android.text.TextUtils.ellipsize(Tx.str(S.TX_FAN, e.label), android.text.TextPaint(labelPaint), max(dp(30f), maxW),
+                android.text.TextUtils.TruncateAt.END).toString()
         }
     }
 
