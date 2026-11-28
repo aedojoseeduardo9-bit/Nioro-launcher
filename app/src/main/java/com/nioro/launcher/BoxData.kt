@@ -989,7 +989,7 @@ object BoxData {
             return
         }
         val now = System.currentTimeMillis()
-        if (!force && now - photosT < 10 * 60_000L && photos.isNotEmpty()) return
+        if (!force && now - photosT < (if (photos.isEmpty()) 60_000L else 10 * 60_000L)) return
         photosT = now
         val app = ctx.applicationContext
         exec.execute {
@@ -1007,7 +1007,9 @@ object BoxData {
                     }
                 }
             } catch (t: Throwable) {
+                android.util.Log.w("NioroBox", "no se pudieron leer las fotos", t)
             }
+            android.util.Log.i("NioroBox", "fotos encontradas: " + all.size)
             // recuerdos: fotos de un día como hoy de años anteriores (como Google Fotos)
             val cal = Calendar.getInstance()
             val m = cal.get(Calendar.MONTH)

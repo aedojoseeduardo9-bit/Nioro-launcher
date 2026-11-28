@@ -80,6 +80,7 @@ timeout 20 adb shell input tap 600 540; shot bn03_foto_ampliada 2
 timeout 20 adb shell input tap 1170 480; shot bn04_abre_galeria 4
 back; sleep 2
 bpage Noticias; shot bn05_noticias 6
+echo "-- registro de Nioro Box"; adb logcat -d -s NioroBox | tail -20
 echo "-- cierres (widgets nuevos)"
 adb logcat -d -s AndroidRuntime:E | grep -A30 "FATAL EXCEPTION" | head -60
 
