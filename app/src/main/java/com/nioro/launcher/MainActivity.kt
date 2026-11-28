@@ -45,11 +45,12 @@ class MainActivity : Activity() {
     private val dropWarm = Runnable { if (drawerP == 0f && recentsP == 0f) backdrop.release() }
     private val calmDown = Runnable { Compat.applyRefreshRate(this, false) }
 
-    /** al conectar el cargador, el modo PhoneBox abre el panel del PC */
+    /** al conectar el cargador con el inicio a la vista, el modo Box abre el panel de escritorio */
     private val powerReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
-            if (i.action == Intent.ACTION_POWER_CONNECTED && PhoneBox.on()) {
-                root.postDelayed({ if (!isDestroyed) PhoneBox.onPowerConnected(this@MainActivity) }, 700L)
+            if (i.action == Intent.ACTION_POWER_CONNECTED && Box.on()) {
+                // solo si se está viendo el inicio: nunca interrumpe a otra app
+                root.postDelayed({ if (!isDestroyed && resumed) Box.onPowerConnected(this@MainActivity) }, 700L)
             }
         }
     }
@@ -290,8 +291,8 @@ class MainActivity : Activity() {
                 recents.isOpen -> recents.close()
                 drawer.isOpen -> drawer.close()
                 screen.home() -> {}
-                // modo PhoneBox: Inicio pulsado estando ya en el inicio abre el panel del PC
-                PhoneBox.onHomeAgain(this) -> {}
+                // modo Box: Inicio pulsado estando ya en el inicio abre el panel de escritorio
+                Box.onHomeAgain(this) -> {}
                 else -> runGesture(S.G_HOME)
             }
         }

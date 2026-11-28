@@ -7,13 +7,14 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Nioro Box (opcionales, se piden al tocar el widget): agenda y tiempo del lugar -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
 
     <queries>
-        <!-- PhoneBox (panel del PC): saber si está instalada y abrirla -->
-        <package android:name="net.oxog.phonebox.deskpanel" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
@@ -74,6 +75,24 @@
             android:authorities="${applicationId}.apk"
             android:exported="false"
             android:grantUriPermissions="true" />
+
+        <!-- Nioro Box: el móvil como panel de escritorio -->
+        <activity
+            android:name=".BoxActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|uiMode|density"
+            android:exported="false"
+            android:theme="@style/Theme.Box" />
+
+        <!-- música que suena y avisos para el panel (solo si el usuario da el permiso) -->
+        <service
+            android:name=".NotiListener"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
 
         <activity
             android:name=".SettingsActivity"

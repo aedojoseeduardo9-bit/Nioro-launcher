@@ -2,6 +2,7 @@ package com.nioro.launcher
 
 import android.app.Activity
 import android.app.role.RoleManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -148,6 +149,8 @@ class SettingsActivity : Activity() {
         // al repintarse con un tema nuevo vuelve a la categoría donde estabas
         val start = savedInstanceState?.getInt("cat", -1)?.takeIf { it >= 0 } ?: intent.getIntExtra("page", -1)
         if (start in 0..8) stack.post { push(buildCategory(start), false) }
+        // desde el modo edición del panel: directo a sus ajustes
+        else if (intent.getBooleanExtra("box", false)) stack.post { push(buildBox(), false) }
     }
 
     /** vuelve a dibujar todas las vistas (p. ej. cuando terminan de cargar los iconos) */
@@ -170,81 +173,88 @@ class SettingsActivity : Activity() {
         pbRefresh?.invoke()
     }
 
-    /** repinta el estado de PhoneBox al volver (p. ej. tras instalarla) */
+    /** repinta el estado de Nioro Box al volver (p. ej. tras dar un permiso) */
     private var pbRefresh: (() -> Unit)? = null
 
     /**
-     * PhoneBox (github.com/ersinkoc/phonebox): el móvil hace de panel del ordenador (CPU, música, sesiones
-     * de IA...). Necesita su programa en el PC; aquí se instala la app del móvil y se activa el modo.
+     * Nioro Box: el móvil como panel de escritorio (idea de PhoneBox, de Ersin Koç, hecha desde cero para Nioro).
+     * Solo usa el propio móvil: nada que instalar en el ordenador ni otra app.
      */
-    private fun buildPhoneBox(): View = page("PhoneBox", "Tu móvil como panel del ordenador", false) { c ->
+    private fun buildBox(): View = page("Nioro Box", "Tu móvil como panel de escritorio", false) { c ->
         val intro = text(
-            "PhoneBox convierte el móvil en un panel para tu ordenador: CPU, gráfica, memoria, música, " +
-                "sesiones de IA, botones de control y más. Funciona con su programa para el ordenador " +
-                "(Windows, Linux o Mac), conectado por cable USB o por Wi-Fi.",
+            "Convierte el móvil en un panel para la mesa o la mesita de noche: reloj, tiempo, música, " +
+                "agenda, temporizadores, notas, atajos y más, en páginas que deslizas. " +
+                "Funciona solo con el móvil: sin programa en el ordenador ni otra app.",
             13.5f, 400, OneColors.SUB
         )
         intro.setPadding(dp(20f).toInt(), dp(4f).toInt(), dp(20f).toInt(), 0)
         c.addView(intro)
 
-        sectionLabel(c, "1 · La app del móvil")
+        sectionLabel(c, "Panel")
         val k = card(c, dp(6f).toInt())
-        var statusSub: TextView? = null
-        fun status(): String {
-            val v = PhoneBox.versionName(this)
-            return if (v != null) "Instalada (versión $v) · toca para abrir el panel" else "No instalada · toca para instalar la última versión"
+        button(k, "Abrir el panel", "Mantenlo pulsado para mover, cambiar el tamaño, añadir o quitar widgets y páginas", Glyphs.GRID) {
+            Box.open(this)
         }
-        statusSub = button(k, "PhoneBox", status(), Glyphs.GRID) {
-            if (PhoneBox.installed(this)) {
-                PhoneBox.open(this)
-            } else if (!PhoneBox.busy) {
-                statusSub?.text = "Buscando la última versión…"
-                PhoneBox.install(this, { pct -> if (!isDestroyed) statusSub?.text = "Descargando… $pct %" }) { err ->
-                    if (isDestroyed) return@install
-                    statusSub?.text = err ?: "Descargada y comprobada · confirma la instalación"
-                }
-            }
-        }
-        divider(k, dp(60f))
-        button(k, "Buscar actualizaciones de PhoneBox", "Descarga la última versión de su GitHub y la instala encima", Glyphs.CHECK) {
-            if (PhoneBox.busy) return@button
-            statusSub?.text = "Buscando la última versión…"
-            PhoneBox.install(this, { pct -> if (!isDestroyed) statusSub?.text = "Descargando… $pct %" }) { err ->
-                if (isDestroyed) return@install
-                statusSub?.text = err ?: "Descargada y comprobada · confirma la instalación"
-            }
-        }
-        pbRefresh = { if (!PhoneBox.busy) statusSub?.text = status() }
 
-        sectionLabel(c, "2 · El programa del ordenador")
-        val k2 = card(c, dp(6f).toInt())
-        button(k2, "Instalar en el ordenador", "Abre las instrucciones de PhoneBox (en español) para Windows, Linux y Mac", Glyphs.INFO) {
-            tryStart(Intent(Intent.ACTION_VIEW, Uri.parse(PhoneBox.PC_GUIDE)))
+        sectionLabel(c, "Modo Box")
+        val k2 = card(c)
+        toggle(k2, "Modo Box", "El panel se abre solo; pulsa Inicio o Atrás para volver a Nioro", S.b(S.BX_ON)) {
+            S.set(S.BX_ON, if (it) 1f else 0f)
         }
-        val how = text(
-            "En el ordenador: instala el programa, abre sus ajustes (http://127.0.0.1:8765) y empareja el móvil " +
-                "por Wi-Fi escaneando el código QR, o conecta el cable USB con la depuración USB activada.",
-            13f, 400, OneColors.SUB
-        )
-        how.setPadding(dp(20f).toInt(), dp(8f).toInt(), dp(16f).toInt(), dp(6f).toInt())
-        k2.addView(how)
-
-        sectionLabel(c, "3 · Modo PhoneBox")
-        val k3 = card(c)
-        toggle(k3, "Modo PhoneBox", "Abre el panel del ordenador a pantalla completa; pulsa Inicio para volver a Nioro", S.b(S.PB_ON)) {
-            S.set(S.PB_ON, if (it) 1f else 0f)
-            if (it && !PhoneBox.installed(this)) toast("Primero instala PhoneBox (paso 1)")
-        }
-        divider(k3, 0f)
-        choice(k3, "Cuándo se abre", arrayOf("Al conectar el cargador", "Al pulsar Inicio en el inicio"), S.i(S.PB_WHEN), -1,
-            arrayOf("Como un panel de escritorio: al enchufarlo se abre solo (y también pulsando Inicio mientras carga)",
+        divider(k2, 0f)
+        choice(k2, "Cuándo se abre", arrayOf("Al conectar el cargador", "Al pulsar Inicio en el inicio"), S.i(S.BX_WHEN), -1,
+            arrayOf("Como un reloj de mesa: al enchufarlo con el inicio a la vista (y pulsando Inicio mientras carga)",
                 "Cada vez que pulses Inicio estando ya en el inicio")) {
-            S.set(S.PB_WHEN, it.toFloat())
+            S.set(S.BX_WHEN, it.toFloat())
         }
 
-        val credit = text("PhoneBox es un proyecto libre (licencia MIT) de Ersin Koç: github.com/ersinkoc/phonebox", 12.5f, 400, OneColors.SUB)
+        sectionLabel(c, "Permisos (opcionales)")
+        val k3 = card(c, dp(6f).toInt())
+        var notiSub: TextView? = null
+        var calSub: TextView? = null
+        var locSub: TextView? = null
+        fun st(ok: Boolean, what: String) = if (ok) "Permitido · $what" else "Toca para permitirlo · $what"
+        notiSub = button(k3, "Música y notificaciones", st(BoxData.notiOk(this), "ver qué suena y tus avisos"), Glyphs.INFO) {
+            if (Build.VERSION.SDK_INT >= 30) tryStartAny(
+                Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+                    ComponentName(this, NotiListener::class.java).flattenToString()),
+                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+            ) else tryStart(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }
+        divider(k3, dp(60f))
+        calSub = button(k3, "Calendario", st(BoxData.calOk(this), "agenda y próximo evento"), Glyphs.CLOCK) {
+            if (!BoxData.calOk(this)) requestPermissions(arrayOf(android.Manifest.permission.READ_CALENDAR), 42)
+        }
+        divider(k3, dp(60f))
+        locSub = button(k3, "Ubicación aproximada", st(BoxData.locOk(this), "el tiempo, el sol y las próximas horas"), Glyphs.WALLPAPER) {
+            if (!BoxData.locOk(this)) requestPermissions(arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION), 43)
+        }
+        pbRefresh = {
+            notiSub?.text = st(BoxData.notiOk(this), "ver qué suena y tus avisos")
+            calSub?.text = st(BoxData.calOk(this), "agenda y próximo evento")
+            locSub?.text = st(BoxData.locOk(this), "el tiempo, el sol y las próximas horas")
+        }
+
+        sectionLabel(c, "Aspecto y pantalla")
+        val k4 = card(c, dp(6f).toInt())
+        val bxSec = Menus.forMenu(PAGE_HOME).firstOrNull { it.title == S.BXG }
+        if (bxSec != null) advRow(k4, Glyphs.GEAR, 0xFF8B5CF6.toInt(), "Más ajustes del panel",
+            "Tarjetas, fondo, color, orientación, noche, atenuado y protección OLED") { push(buildSection(bxSec)) }
+
+        val credit = text("Idea y diseño inspirados en PhoneBox, de Ersin Koç (licencia MIT): github.com/ersinkoc/phonebox. " +
+            "Esta versión está hecha desde cero para Nioro. El tiempo viene de Open-Meteo (sin cuenta).", 12.5f, 400, OneColors.SUB)
         credit.setPadding(dp(20f).toInt(), dp(16f).toInt(), dp(20f).toInt(), 0)
         c.addView(credit)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        pbRefresh?.invoke()
+        // negado para siempre: la ficha de la app en Ajustes del sistema
+        if (grantResults.isNotEmpty() && grantResults[0] != android.content.pm.PackageManager.PERMISSION_GRANTED &&
+            permissions.isNotEmpty() && !shouldShowRequestPermissionRationale(permissions[0])) {
+            tryStart(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        }
     }
 
     @Deprecated("Deprecated in Java")
@@ -462,11 +472,11 @@ class SettingsActivity : Activity() {
             }
         }
 
-        // PhoneBox: el móvil como panel del ordenador
+        // Nioro Box: el móvil como panel de escritorio
         sectionLabel(c, "Escritorio")
         val pbk = card(c, dp(6f).toInt())
-        advRow(pbk, Glyphs.GRID, 0xFF22C55E.toInt(), "PhoneBox", "Tu móvil como panel del ordenador · " + (if (S.b(S.PB_ON)) "activado" else "desactivado")) {
-            push(buildPhoneBox())
+        advRow(pbk, Glyphs.GRID, 0xFF8B5CF6.toInt(), "Nioro Box", "Tu móvil como panel de escritorio · " + (if (S.b(S.BX_ON)) "modo Box activado" else "ábrelo cuando quieras")) {
+            push(buildBox())
         }
 
         // Actualizar desde GitHub, sin tienda
