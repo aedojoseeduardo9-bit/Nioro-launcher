@@ -143,6 +143,15 @@ shot bg03_gaming 3
 timeout 20 adb shell input swipe 1500 500 900 500 200; shot bg04_categoria_apps 2
 timeout 20 adb shell input swipe 1200 700 1200 450 200; shot bg05_columna 2
 timeout 20 adb shell input swipe 700 500 1600 500 200; sleep 1; timeout 20 adb shell input swipe 700 500 1600 500 200; shot bg06_ajustes 2
+# panel «Tema y fondo» dentro del Gaming Mode (pantalla 2400×1080: u = 10,8 px)
+# «Tema y fondo» es la 2.ª fila de Ajustes: un toque la elige (sube a y=572) y otro la abre
+timeout 20 adb shell input tap 576 718; sleep 0.8; timeout 20 adb shell input tap 576 572; shot bg10_tema_panel 1.5
+timeout 20 adb shell input tap 1900 373; shot bg11_tema_colores 1.2
+timeout 20 adb shell input tap 2231 603; shot bg12_tema_rosa 1.5
+timeout 20 adb shell input tap 1700 150; sleep 0.8; timeout 20 adb shell input tap 1900 535; shot bg13_tema_fondos 1.2
+timeout 20 adb shell input tap 1900 630; shot bg14_tema_resplandor 1.5
+timeout 20 adb shell input tap 1900 765; shot bg15_tema_fondo_tel 1.5
+timeout 20 adb shell input keyevent 4; sleep 0.6; timeout 20 adb shell input keyevent 4; shot bg16_tema_cerrado 1.5
 timeout 20 adb shell am start -n $P/.MainActivity --ez gaming true > /dev/null 2>&1
 sleep 0.6; timeout 30 adb exec-out screencap -p > shots/bg07_salida.png; echo "captura bg07_salida"
 shot bg08_vuelta_clasico 3

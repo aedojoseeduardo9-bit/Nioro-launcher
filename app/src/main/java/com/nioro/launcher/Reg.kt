@@ -662,11 +662,17 @@ object S {
     val BX_PHOTO_SECS = num("box.photosecs", "Cambiar de foto cada", C_HOME, BXG, 10f, 300f, 30f, " s", 5f)
     /** grupo de ajustes del Gaming Mode (inicio horizontal estilo consola portátil) */
     const val GMG = "Gaming Mode"
-    val GM_3FINGER = bool("gm.3finger", "Entrar y salir con 3 dedos", C_HOME, GMG, true, "Toca la pantalla 3 veces seguidas con 3 dedos, desde cualquier modo")
-    val GM_WAVES = choice("gm.waves", "Ondas del fondo", C_HOME, GMG, arrayOf("Se mueven al tocar", "Siempre en movimiento", "Quietas"), 0, "«Siempre» gasta más batería")
-    val GM_COLOR = choice("gm.color", "Color", C_HOME, GMG, arrayOf("Cambia con la hora", "Azul", "Morado", "Rojo", "Verde", "Dorado", "Negro"), 0)
+    // (la clave sigue siendo "gm.3finger" para no perder lo que ya eligió el usuario)
+    val GM_GESTURE = bool("gm.3finger", "Entrar y salir con 2 dedos", C_HOME, GMG, true, "Toca la pantalla 3 veces seguidas con 2 dedos, desde cualquier modo")
+    val GM_WAVES = choice("gm.waves", "Ondas del fondo", C_HOME, GMG, arrayOf("Se mueven al tocar", "Siempre en movimiento", "Quietas", "Ocultas"), 0, "«Siempre» gasta más batería")
+    val GM_COLOR = choice("gm.color", "Color del tema", C_HOME, GMG, arrayOf("Cambia con la hora", "Azul", "Morado", "Rojo", "Verde", "Dorado", "Negro",
+        "Rosa", "Cian", "Naranja", "Plata", "Cambia cada mes"), 0)
     val GM_INTRO = bool("gm.intro", "Intro al entrar", C_HOME, GMG, true, "Encendido, título con destellos y partículas")
     val GM_FX = bool("gm.fx", "Destellos y partículas", C_HOME, GMG, true, "Al entrar y al abrir una app")
+    val GM_BG = choice("gm.bg", "Fondo", C_HOME, GMG, arrayOf("Degradado", "Color liso", "Resplandor", "Fondo del teléfono"), 0,
+        "«Fondo del teléfono» deja ver tu fondo de pantalla teñido con el color del tema")
+    val GM_ACCENT = choice("gm.accent", "Color de acento", C_HOME, GMG, arrayOf("Blanco", "Cian", "Dorado", "Rosa", "Verde lima", "Morado"), 0,
+        "Iconos, ondas y destellos")
     private const val DG = "Puntos de página"
     val D_SHOW = bool("dots.show", "Mostrar indicador de páginas", C_HOME, DG, true)
     val D_STYLE = choice("dots.style", "Estilo", C_HOME, DG, arrayOf("Puntos", "Líneas", "Cápsula activa", "Números", "Píldora One UI"), 4)

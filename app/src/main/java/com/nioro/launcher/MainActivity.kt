@@ -27,8 +27,10 @@ class MainActivity : Activity() {
         const val EXTRA_APPS = "apps"
         /** abrir el inicio directamente en «Quitar apps» (Tarjetas, Barra lateral, Minimalista y Zen) */
         const val EXTRA_REMOVE = "quitar"
-        /** entrar o salir del Gaming Mode (lo mismo que 3 toques con 3 dedos) */
+        /** entrar o salir del Gaming Mode (lo mismo que 3 toques con 2 dedos) */
         const val EXTRA_GAMING = "gaming"
+        /** tiempo máximo entre los 3 toques con 2 dedos */
+        private const val TF_GAP_MS = 650L
     }
 
     /** Nioro Box como pantalla de inicio (modo de pantalla «Nioro Box») */
@@ -372,7 +374,7 @@ class MainActivity : Activity() {
             drawer.isOpen -> drawer.close()
             // Nioro Box como inicio: Atrás solo cierra lo que tenga abierto (deslizar no saca de él)
             boxHome != null -> boxHome?.back()
-            // Gaming Mode: Atrás vuelve al principio de la columna; se sale con 3 toques de 3 dedos
+            // Gaming Mode: Atrás vuelve al principio de la columna; se sale con 3 toques de 2 dedos
             gaming != null -> gaming?.back()
             screen.back() -> {}
             else -> home.goToFirstPage()
@@ -586,6 +588,13 @@ class MainActivity : Activity() {
     private fun runGesture(g: Int) {
         val a = S.gestAction(g)
         if (a == S.A_NONE) return
+        // «Toque con dos dedos» con el gesto del Gaming Mode activo: se espera un momento por si es
+        // el principio de los 3 toques (si llegan los 3, no se hace; si no, se hace una sola vez)
+        if (g == S.G_TWO_TAP && S.b(S.GM_GESTURE) && !twoTapDeferred) {
+            root.removeCallbacks(twoTapRun)
+            root.postDelayed(twoTapRun, TF_GAP_MS + 60L)
+            return
+        }
         Hx.gesture(root, g)
         when (a) {
             S.A_DRAWER -> {
@@ -982,7 +991,7 @@ class MainActivity : Activity() {
         if (hasFocus && gaming != null) gamingImmersive(true)
     }
 
-    /** entra o sale del Gaming Mode (3 toques con 3 dedos, o «Salir» en sus ajustes) */
+    /** entra o sale del Gaming Mode (3 toques con 2 dedos, o «Salir» en sus ajustes) */
     private fun toggleGaming() {
         val m = ScreenModes.mode()
         if (m == ScreenModes.GAMING) {
@@ -1010,16 +1019,33 @@ class MainActivity : Activity() {
         }
     }
 
-    // ---- 3 toques seguidos con 3 dedos (en cualquier modo)
+    // ---- 3 toques seguidos con 2 dedos (en cualquier modo)
     private var tfDown = 0L
     private var tfPeak = 0
     private var tfMoved = false
-    private val tfX = FloatArray(3)
-    private val tfY = FloatArray(3)
+    private val tfX = FloatArray(2)
+    private val tfY = FloatArray(2)
     private var tfCount = 0
     private var tfLast = 0L
+    /** el «Toque con dos dedos» que espera por si eran los 3 toques */
+    private var twoTapDeferred = false
+    private val twoTapRun = Runnable {
+        if (isDestroyed) return@Runnable
+        twoTapDeferred = true
+        try {
+            runGesture(S.G_TWO_TAP)
+        } finally {
+            twoTapDeferred = false
+        }
+    }
 
-    private fun feedThreeFingers(ev: android.view.MotionEvent) {
+    /**
+     * Cuenta los toques quietos con 2 dedos. Devuelve true en el ACTION_UP de uno de esos toques:
+     * entonces las vistas reciben un ACTION_CANCEL en vez del UP, para que ninguna lo tome como un toque
+     * normal (si no, el dedo que se levanta el último podría abrir la app que tiene debajo).
+     * Pellizcar y deslizar con 2 dedos se mueven, así que siguen llegando como siempre.
+     */
+    private fun feedTwoFingers(ev: android.view.MotionEvent): Boolean {
         when (ev.actionMasked) {
             android.view.MotionEvent.ACTION_DOWN -> {
                 tfDown = ev.eventTime
@@ -1028,33 +1054,38 @@ class MainActivity : Activity() {
             }
             android.view.MotionEvent.ACTION_POINTER_DOWN -> {
                 if (ev.pointerCount > tfPeak) tfPeak = ev.pointerCount
-                if (ev.pointerCount == 3) for (i in 0 until 3) {
+                if (ev.pointerCount == 2) for (i in 0 until 2) {
                     tfX[i] = ev.getX(i)
                     tfY[i] = ev.getY(i)
                 }
             }
-            android.view.MotionEvent.ACTION_MOVE -> if (tfPeak == 3 && !tfMoved && ev.pointerCount >= 3) {
-                val lim = dp(30f)
-                for (i in 0 until 3) {
+            android.view.MotionEvent.ACTION_MOVE -> if (tfPeak == 2 && !tfMoved && ev.pointerCount >= 2) {
+                val lim = dp(24f)
+                for (i in 0 until 2) {
                     if (kotlin.math.abs(ev.getX(i) - tfX[i]) > lim || kotlin.math.abs(ev.getY(i) - tfY[i]) > lim) tfMoved = true
                 }
             }
             android.view.MotionEvent.ACTION_UP -> {
-                if (tfPeak == 3 && !tfMoved && ev.eventTime - tfDown < 550L) {
-                    tfCount = if (ev.eventTime - tfLast < 700L) tfCount + 1 else 1
+                val quiet = tfPeak == 2 && !tfMoved && ev.eventTime - tfDown < 500L
+                if (quiet) {
+                    tfCount = if (ev.eventTime - tfLast < TF_GAP_MS) tfCount + 1 else 1
                     tfLast = ev.eventTime
                     if (tfCount >= 3) {
                         tfCount = 0
+                        // eran los 3 toques: el «Toque con dos dedos» que esperaba ya no se hace
+                        root.removeCallbacks(twoTapRun)
                         root.post { if (!isDestroyed) toggleGaming() }
                     }
                 } else tfCount = 0
                 tfPeak = 0
+                return quiet
             }
             android.view.MotionEvent.ACTION_CANCEL -> {
                 tfPeak = 0
                 tfCount = 0
             }
         }
+        return false
     }
 
     /** mando o teclado en el Gaming Mode: cruceta, A, B, L1/R1, Start */
@@ -1071,7 +1102,18 @@ class MainActivity : Activity() {
     }
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
-        if (S.b(S.GM_3FINGER)) feedThreeFingers(ev)
+        if (S.b(S.GM_GESTURE) && feedTwoFingers(ev)) {
+            // toque quieto con 2 dedos: las vistas lo dan por cancelado (no se abre nada por error)
+            val c = android.view.MotionEvent.obtain(ev)
+            c.action = android.view.MotionEvent.ACTION_CANCEL
+            try {
+                if (::fx.isInitialized) try { fx.feed(c, false, false) } catch (t: Throwable) { }
+                super.dispatchTouchEvent(c)
+            } finally {
+                c.recycle()
+            }
+            return true
+        }
         if (::fx.isInitialized && resumed) {
             try {
                 // sin estela que siga al dedo; el efecto al tocar, solo en el inicio (o también sobre las apps si se pide)
