@@ -955,7 +955,8 @@ class BoxWidgets(private val v: BoxView) {
         val toFull = ((0.5f - ph + 1f) % 1f) * 29.53f
         val toNew = ((1f - ph) % 1f) * 29.53f
         val next = if (toFull < toNew) "Luna llena en " + days(toFull) else "Luna nueva en " + days(toNew)
-        text(c, fit(v.moonName, maxW, sz, 600), x, cy - sz * 0.5f, sz, v.textMain, 600)
+        val nsz = max(sz * 0.72f, fitSize(v.moonName, maxW, sz, 600))
+        text(c, fit(v.moonName, maxW, nsz, 600), x, cy - sz * 0.5f, nsz, v.textMain, 600)
         text(c, fit("$lit % iluminada", maxW, sz * 0.85f, 400), x, cy + sz * 0.75f, sz * 0.85f, v.textSub)
         text(c, fit(next, maxW, sz * 0.85f, 400), x, cy + sz * 1.95f, sz * 0.85f, v.textDim)
     }
