@@ -20,6 +20,11 @@ import android.widget.Toast
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
+    companion object {
+        /** abre el panel Nioro Box al llegar al inicio */
+        const val EXTRA_BOX = "box"
+    }
+
 
     private lateinit var root: FrameLayout
     private lateinit var home: HomeView
@@ -145,6 +150,8 @@ class MainActivity : Activity() {
         }
         // tras un minuto funcionando bien se olvidan los cierres anteriores
         root.postDelayed({ CrashGuard.markStable() }, 60_000L)
+        // «abrir Nioro Box» (atajo o pruebas automáticas): el inicio con la extra box=true abre el panel
+        if (intent?.getBooleanExtra(EXTRA_BOX, false) == true) root.postDelayed({ if (!isDestroyed) Box.open(this) }, 400L)
         try {
             (getSystemService(Context.CAMERA_SERVICE) as android.hardware.camera2.CameraManager).registerTorchCallback(torchCb, null)
             torchReg = true
@@ -282,6 +289,10 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
+        if (intent?.getBooleanExtra(EXTRA_BOX, false) == true) {
+            root.postDelayed({ if (!isDestroyed) Box.open(this) }, 400L)
+            return
+        }
         // Botón/gesto de inicio estando ya en el launcher.
         if (intent?.action == Intent.ACTION_MAIN && resumed) {
             when {

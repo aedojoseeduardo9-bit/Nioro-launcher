@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 # Capturas de Nioro Box (panel de escritorio). Se carga desde screens.sh (prefs, start, shot, back, hold).
-# El panel va en horizontal: 2340x1080. Se abre como lo haría el usuario: modo Box «al pulsar Inicio» y tecla Inicio.
+# El panel va en horizontal: 2340x1080.
 echo "== Nioro Box"
-timeout 20 adb shell cmd package set-home-activity $P/.MainActivity > /dev/null 2>&1
 B="box.on=1,box.when=1"
-bopen() { SVALS="$B${1:+,$1}" prefs 0; start; timeout 20 adb shell input keyevent 3; sleep 7; }
+# 1) como lo haría el usuario: modo Box «al pulsar Inicio» y la tecla Inicio (queda anotado qué se abrió)
+timeout 20 adb shell cmd package set-home-activity $P/.MainActivity 2>&1 | head -3
+SVALS="$B" prefs 0; start; timeout 20 adb shell input keyevent 3; sleep 6
+echo "tras pulsar Inicio:"; timeout 20 adb shell dumpsys activity activities | grep -m3 -E "mResumedActivity|topResumedActivity"
+shot b00_tecla_inicio 1
+# 2) el resto de capturas abre el panel directamente
+bopen() { SVALS="$B${1:+,$1}" prefs 0; timeout 60 adb shell am start -W -n $P/.MainActivity --ez box true > /dev/null 2>&1; sleep 9; }
 bnext() { timeout 20 adb shell input swipe 2000 540 300 540 250; }
 bopen; shot b01_inicio 2
 bnext; shot b02_ambiente 3
