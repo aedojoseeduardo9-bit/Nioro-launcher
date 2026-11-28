@@ -47,7 +47,7 @@ object ScreenModes {
         "Tus apps flotan en el viento como hojas. Desliza para soplar, mantén el dedo para un remolino, inclina o agita el móvil, y acerca un imán: las apps se pegan a ese borde. Desde el borde de abajo, todas las apps.",
         "Una columna con todas tus apps en el borde derecho, a mano del pulgar, con su nombre al lado. Sin menú de apps: el inicio ya lo es.",
         "Tu pantalla de inicio es el panel Nioro Box: reloj, tiempo, fotos, atajos, buscador y más widgets, para quien prefiere algo estático. Deslizar no te saca de él. Mantén pulsado para editarlo; tus apps, con el widget de atajos («Todas las apps»).",
-        "En horizontal, como una consola portátil: categorías en una barra (Juegos, Apps, Música, Vídeo…) y sus apps en columna, sobre ondas de luz. Intro al entrar, destellos al abrir y apagado de tubo al salir. Se maneja con el dedo o con un mando. Entra y sal tocando 3 veces con 3 dedos."
+        "En horizontal, como una consola portátil: categorías en una barra (Juegos, Apps, Música, Vídeo…) y sus apps en columna, sobre ondas de luz. Intro al entrar, destellos al abrir y apagado de tubo al salir. Se maneja con el dedo o con un mando. Entra y sal tocando 3 veces con 2 dedos."
     )
 
     fun mode(): Int = S.i(S.H_SCREEN).coerceIn(0, NAMES.size - 1)
