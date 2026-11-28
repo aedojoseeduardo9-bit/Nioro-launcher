@@ -206,14 +206,17 @@ object Box {
     fun place(p: Page, type: String, prefX: Int = -1, prefY: Int = -1): Item? {
         val k = kind(type)
         val sizes = arrayOf(intArrayOf(k.w, k.h), intArrayOf(k.minW.coerceAtLeast(k.w / 2), k.minH.coerceAtLeast(k.h / 2)), intArrayOf(k.minW, k.minH))
+        // primero en el hueco que tocaste (que lo cubra, aunque sea más pequeño), luego donde quepa
+        if (prefX >= 0 && prefY >= 0) for (s in sizes) {
+            val w = s[0].coerceIn(k.minW, COLS)
+            val h = s[1].coerceIn(k.minH, ROWS)
+            for (y in prefY downTo prefY - h + 1) for (x in prefX downTo prefX - w + 1) {
+                if (fits(p, null, x, y, w, h)) return Item(type, x, y, w, h)
+            }
+        }
         for (s in sizes) {
             val w = s[0].coerceIn(k.minW, COLS)
             val h = s[1].coerceIn(k.minH, ROWS)
-            if (prefX >= 0 && prefY >= 0) {
-                val x = prefX.coerceIn(0, COLS - w)
-                val y = prefY.coerceIn(0, ROWS - h)
-                if (fits(p, null, x, y, w, h)) return Item(type, x, y, w, h)
-            }
             for (y in 0..ROWS - h) for (x in 0..COLS - w) {
                 if (fits(p, null, x, y, w, h)) return Item(type, x, y, w, h)
             }
