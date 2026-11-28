@@ -108,6 +108,9 @@ abstract class AppsView(ctx: Context) : View(ctx) {
         Glyphs.draw(c, Glyphs.TRASH, x, y, dp(16f) * a, 0xFFFFFFFF.toInt(), a)
     }
 
+    /** dónde va «Listo»: -1 a la izquierda, 0 en el centro, 1 a la derecha (para no tapar nombres) */
+    protected open val doneSide: Int get() = 0
+
     /** botón «Listo» abajo, para salir del modo «Quitar apps» */
     protected fun drawDone(c: android.graphics.Canvas) {
         val a = clamp01(removeSp.value)
@@ -115,7 +118,12 @@ abstract class AppsView(ctx: Context) : View(ctx) {
         val bottom = height - insetBottom
         val w = dp(132f)
         val h = dp(44f)
-        doneR.set(width / 2f - w / 2f, bottom - h - dp(16f) + (1f - a) * dp(24f), width / 2f + w / 2f, bottom - dp(16f) + (1f - a) * dp(24f))
+        val cx = when (doneSide) {
+            -1 -> dp(20f) + w / 2f
+            1 -> width - dp(20f) - w / 2f
+            else -> width / 2f
+        }
+        doneR.set(cx - w / 2f, bottom - h - dp(16f) + (1f - a) * dp(24f), cx + w / 2f, bottom - dp(16f) + (1f - a) * dp(24f))
         badgeP.color = OneColors.ACCENT
         badgeP.alpha = (240f * a).toInt()
         c.drawRoundRect(doneR, h / 2f, h / 2f, badgeP)

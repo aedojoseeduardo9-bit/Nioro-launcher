@@ -495,6 +495,9 @@ class SideBarView(ctx: Context) : HomeModeView(ctx) {
         return if (x >= cx - icon / 2f - dp(22f) - tw) i else -1
     }
 
+    // «Listo» a la izquierda, lejos de la columna de apps
+    override val doneSide: Int get() = -1
+
     override fun itemRect(i: Int): RectF {
         val y = rowCy(i)
         return RectF(cx - icon / 2f, y - icon / 2f, cx + icon / 2f, y + icon / 2f)
@@ -584,6 +587,9 @@ class MinimalListView(ctx: Context) : HomeModeView(ctx) {
         if (i !in shown.indices || y < top0 - scroll.value) return -1
         return if (x >= x0 - dp(16f) && x <= x0 + nameP.measureText(nameOf(shown[i])) + dp(24f)) i else -1
     }
+
+    // «Listo» a la derecha: los nombres empiezan a la izquierda
+    override val doneSide: Int get() = 1
 
     // en la lista de texto el basurero va a la derecha del nombre
     override fun badgeX(r: RectF): Float = r.right + dp(14f)

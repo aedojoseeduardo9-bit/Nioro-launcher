@@ -129,6 +129,8 @@ SVALS="home.screen=6" prefs 0; fstart --ez quitar true; shot bq02_quitar_barra 1
 SVALS="home.screen=4" prefs 0; fstart --ez quitar true; shot bq03_quitar_minimal 1
 SVALS="home.screen=1" prefs 0; fstart; hold 540 1750; shot bq04_sin_cajon_edicion 2; back
 SVALS="home.screen=0" prefs 0; fstart; hold 540 1750; shot bq05_clasico_edicion 2
+# tocar el basurero del primer icono (Teléfono): debe desaparecer del inicio
+timeout 20 adb shell input tap 178 711; sleep 2; shot bq06_clasico_quitado 1; back
 echo "-- cierres (basurero y reabrir)"
 adb logcat -d -s AndroidRuntime:E | grep -A30 "FATAL EXCEPTION" | head -60
 # Ajustes > Pantalla de inicio: solo los ajustes del modo elegido
