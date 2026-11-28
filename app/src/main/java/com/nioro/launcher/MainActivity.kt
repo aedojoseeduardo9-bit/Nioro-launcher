@@ -293,8 +293,11 @@ class MainActivity : Activity() {
             root.postDelayed({ if (!isDestroyed) Box.open(this) }, 400L)
             return
         }
-        // Botón/gesto de inicio estando ya en el launcher.
-        if (intent?.action == Intent.ACTION_MAIN && resumed) {
+        // Botón/gesto de inicio estando ya en el launcher. Android 10+ pausa el inicio justo antes de
+        // entregarle la pulsación (aquí «resumed» ya es false), así que, como el launcher de Android, se mira
+        // si su ventana tenía el foco y si no viene de otra app (BROUGHT_TO_FRONT).
+        val fromOtherApp = intent != null && (intent.flags and Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT) != 0
+        if (intent?.action == Intent.ACTION_MAIN && (resumed || hasWindowFocus()) && !fromOtherApp) {
             when {
                 menu.showing -> menu.dismiss()
                 home.isClockEditing -> home.exitClockEdit()

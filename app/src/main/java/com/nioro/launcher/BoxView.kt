@@ -470,10 +470,13 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
 
     override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
         val cut = insets.displayCutout
-        cutL = cut?.safeInsetLeft ?: 0
-        cutT = cut?.safeInsetTop ?: 0
-        cutR = cut?.safeInsetRight ?: 0
-        cutB = cut?.safeInsetBottom ?: 0
+        // el agujero de la cámara está en un lado: se deja el mismo margen en el otro para que quede centrado
+        val side = max(cut?.safeInsetLeft ?: 0, cut?.safeInsetRight ?: 0)
+        val vert = max(cut?.safeInsetTop ?: 0, cut?.safeInsetBottom ?: 0)
+        cutL = side
+        cutR = side
+        cutT = vert
+        cutB = vert
         layoutGrid()
         invalidate()
         return insets
@@ -655,9 +658,10 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
             c.drawRoundRect(area, dp(18f), dp(18f), fill)
         }
         if (editing && current) {
-            // la cuadrícula de 12 × 6 a la vista
-            fill.color = 0x08FFFFFF
+            // los huecos libres de la cuadrícula de 12 × 6 (tócalos para añadir un widget ahí)
+            fill.color = 0x0CFFFFFF
             for (y in 0 until gr) for (x in 0 until gc) {
+                if (!Box.fits(p, null, x, y, 1, 1)) continue
                 rr.set(area.left + x * cw, area.top + y * ch, area.left + (x + 1) * cw - max(gap, dp(4f)), area.top + (y + 1) * ch - max(gap, dp(4f)))
                 c.drawRoundRect(rr, dp(8f), dp(8f), fill)
             }
@@ -667,7 +671,11 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
             if (it.gw == 0 || it === drag) continue
             rectOf(it, rr)
             wd.draw(c, it, rr)
-            if (editing && current) drawEditDecor(c, rr)
+            if (editing && current) {
+                fill.color = 0x59000000
+                c.drawRoundRect(rr, radius, radius, fill)
+                drawEditDecor(c, rr)
+            }
         }
         if (drag != null) {
             // dónde caería y el widget siguiendo al dedo

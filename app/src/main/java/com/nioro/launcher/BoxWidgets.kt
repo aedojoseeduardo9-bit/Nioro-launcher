@@ -362,8 +362,9 @@ class BoxWidgets(private val v: BoxView) {
         r1.set(l, t, rr, b)
         fill.color = if (on) v.accent else 0x1AFFFFFF
         c.drawRoundRect(r1, r1.height() / 2f, r1.height() / 2f, fill)
-        val sz = min(r1.height() * 0.42f, dp(13f) * v.ts)
-        text(c, fit(s, r1.width() - sz, sz, 500), r1.centerX(), r1.centerY() + sz * 0.36f, sz, if (on) 0xFFFFFFFF.toInt() else v.textMain, 500, 1)
+        var sz = min(r1.height() * 0.42f, dp(13f) * v.ts)
+        sz = max(sz * 0.72f, fitSize(s, r1.width() - sz * 0.8f, sz, 500))
+        text(c, fit(s, r1.width() - sz * 0.6f, sz, 500), r1.centerX(), r1.centerY() + sz * 0.36f, sz, if (on) 0xFFFFFFFF.toInt() else v.textMain, 500, 1)
         v.hit(l, t, rr, b, code, arg)
     }
 
@@ -1364,7 +1365,7 @@ class BoxWidgets(private val v: BoxView) {
         val cy: Float
         val area = tArea
         if (wide) {
-            rad = (h * 0.44f).coerceAtMost(r.width() * 0.22f)
+            rad = (h * 0.42f).coerceAtMost(r.width() * 0.19f)
             cx = r.left + p + rad + dp(4f)
             cy = top + h / 2f
             area.set(cx + rad + p, top, r.right - p, r.bottom - p)

@@ -2,7 +2,7 @@
 # Capturas de Nioro Box (panel de escritorio). Se carga desde screens.sh (prefs, start, shot, back, hold).
 # El panel va en horizontal: 2340x1080.
 echo "== Nioro Box"
-B="box.on=1,box.when=1"
+B="box.on=1,box.when=1,box.night=0"
 # 1) como lo haría el usuario: modo Box «al pulsar Inicio» y la tecla Inicio (queda anotado qué se abrió)
 timeout 20 adb shell cmd package set-home-activity $P/.MainActivity 2>&1 | head -3
 SVALS="$B" prefs 0; start; timeout 20 adb shell input keyevent 3; sleep 6
@@ -18,6 +18,9 @@ bnext; shot b04_mesita 3
 bnext; shot b05_mundo 3
 # modo edición: mantener pulsado
 hold 1170 700; shot b06_edicion 3
+# hojas «+ Widget» y «+ Página» (botones de arriba a la derecha)
+timeout 20 adb shell input tap 1146 73; shot b06b_widgets 2; back
+timeout 20 adb shell input tap 1370 73; shot b06c_plantillas 2; back
 back; sleep 1
 # página «Diario»: temporizador de 1 minuto y una tarea marcada
 bopen; bnext; sleep 2; bnext; sleep 2
