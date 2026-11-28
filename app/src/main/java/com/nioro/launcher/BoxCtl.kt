@@ -92,7 +92,8 @@ class BoxCtl(val act: Activity, val homeMode: Boolean) {
     fun applyOrientation() {
         val editing = ::view.isInitialized && view.editing
         act.requestedOrientation = when {
-            editing -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            // al editar no se gira: se edita la colocación de la orientación en la que estás
+            editing -> ActivityInfo.SCREEN_ORIENTATION_LOCKED
             homeMode -> when (S.i(S.BX_HOME_ORIENT)) {
                 1 -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 2 -> ActivityInfo.SCREEN_ORIENTATION_FULL_USER

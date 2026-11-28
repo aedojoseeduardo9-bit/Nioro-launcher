@@ -643,7 +643,7 @@ object S {
     val BX_ACCENT = color("box.accent", "Color de acento", C_HOME, BXG, 13, "Botones, anillos y lo destacado; Automático usa el acento de Nioro")
     val BX_SECONDS = bool("box.secs", "Segundos en el reloj", C_HOME, BXG, true)
     val BX_TEMP = choice("box.temp", "Temperatura", C_HOME, BXG, arrayOf("Celsius (°C)", "Fahrenheit (°F)"), 0)
-    val BX_ORIENT = choice("box.orient", "Orientación", C_HOME, BXG, arrayOf("Horizontal", "Vertical", "Girar con el móvil"), 0, "En vertical los widgets se recolocan solos; para editarlos el panel se pone en horizontal")
+    val BX_ORIENT = choice("box.orient", "Orientación", C_HOME, BXG, arrayOf("Horizontal", "Vertical", "Girar con el móvil"), 0, "En vertical los widgets tienen su propia colocación, que se edita en vertical")
     val BX_AWAKE = choice("box.awake", "Mantener la pantalla encendida", C_HOME, BXG, arrayOf("Mientras carga", "Siempre que esté abierto", "Nunca"), 0)
     val BX_DIM = num("box.dim", "Atenuar si no lo tocas en", C_HOME, BXG, 0f, 60f, 15f, " min", 1f, "0 = nunca. El toque que lo enciende no pulsa nada")
     val BX_SHIFT = bool("box.shift", "Protección OLED", C_HOME, BXG, true, "Cada 2 minutos el panel se mueve unos píxeles para no marcar la pantalla")

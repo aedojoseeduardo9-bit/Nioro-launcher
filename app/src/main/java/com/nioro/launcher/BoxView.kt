@@ -61,6 +61,8 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
         private set
     private var gap = 0f
     private val area = RectF()
+    /** la pantalla es más alta que ancha: rejilla vertical de 6 columnas (con su propia colocación) */
+    private var portrait = false
     private var gc = Box.COLS
     private var gr = Box.ROWS
     private var cw = 1f
@@ -554,7 +556,24 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
             var maxRows = 0
             for (row in occ) java.util.Arrays.fill(row, false)
             sorted.clear()
-            sorted.addAll(p.items)
+            // primero los que tienen colocación propia en vertical (editada a mano)
+            for (it in p.items) {
+                if (it.pw <= 0) continue
+                val w = it.pw.coerceIn(1, 6)
+                val h = it.ph.coerceIn(1, 16)
+                val x = it.px.coerceIn(0, 6 - w)
+                val y = it.py.coerceAtLeast(0)
+                if (y + h <= occ.size && free(x, y, w, h)) {
+                    for (yy in y until y + h) for (xx in x until x + w) occ[yy][xx] = true
+                    it.gx = x
+                    it.gy = y
+                    it.gw = w
+                    it.gh = h
+                    maxRows = max(maxRows, y + h)
+                } else sorted.add(it)
+            }
+            // el resto, en orden de lectura, donde quepa
+            for (it in p.items) if (it.pw <= 0) sorted.add(it)
             sorted.sortWith(Comparator { a, b -> if (a.y != b.y) a.y - b.y else a.x - b.x })
             for (it in sorted) {
                 val w = if (it.w >= 6) 6 else 3
@@ -582,6 +601,48 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
         }
     }
 
+    /** ¿cabe [it] en (x, y, w, h) de la cuadrícula que se ve ahora (horizontal o vertical)? */
+    private fun fitsG(p: Box.Page, it: Box.Item?, x: Int, y: Int, w: Int, h: Int, maxRows: Int = gr): Boolean {
+        if (x < 0 || y < 0 || x + w > gc || y + h > maxRows) return false
+        for (o in p.items) {
+            if (o === it || o.gw <= 0) continue
+            if (x < o.gx + o.gw && o.gx < x + w && y < o.gy + o.gh && o.gy < y + h) return false
+        }
+        return true
+    }
+
+    /** al editar en vertical la colocación automática pasa a ser la propia (y desde ahí se retoca) */
+    private fun freezePortrait() {
+        for (p in pages) for (it in p.items) if (it.pw <= 0 && it.gw > 0) {
+            it.px = it.gx
+            it.py = it.gy
+            it.pw = it.gw
+            it.ph = it.gh
+        }
+    }
+
+    /** sitio en vertical para un widget nuevo: donde tocaste si cabe, si no el primer hueco */
+    private fun placePortrait(p: Box.Page, it: Box.Item, prefX: Int, prefY: Int) {
+        val k = Box.kind(it.type)
+        val w = min(k.w, 6).coerceAtLeast(min(k.minW, 6))
+        val h = min(k.h, 4).coerceAtLeast(k.minH)
+        val limit = 40
+        if (prefX >= 0 && prefY >= 0) {
+            for (y in prefY downTo max(0, prefY - h + 1)) for (x in min(prefX, 6 - w) downTo max(0, prefX - w + 1)) {
+                if (fitsG(p, null, x, y, w, h, limit)) {
+                    it.px = x; it.py = y; it.pw = w; it.ph = h
+                    return
+                }
+            }
+        }
+        for (y in 0..limit - h) for (x in 0..6 - w) {
+            if (fitsG(p, null, x, y, w, h, limit)) {
+                it.px = x; it.py = y; it.pw = w; it.ph = h
+                return
+            }
+        }
+    }
+
     private fun free(x: Int, y: Int, w: Int, h: Int): Boolean {
         for (yy in y until y + h) for (xx in x until x + w) if (occ[yy][xx]) return false
         return true
@@ -591,7 +652,8 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
         val W = width.toFloat()
         val H = height.toFloat()
         if (W <= 0f || H <= 0f) return
-        val port = H > W && !editing
+        val port = H > W
+        portrait = port
         if (port) {
             gc = 6
             relayoutPortrait()
@@ -621,7 +683,8 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
         }
         val margin = dp(10f)
         val dotsH = dp(16f)
-        val barH = if (editing) dp(50f) else 0f
+        // en vertical la barra de edición lleva dos filas de botones
+        val barH = if (!editing) 0f else if (port) dp(92f) else dp(50f)
         area.set(cutL + margin, cutT + margin + barH, W - cutR - margin, H - cutB - dotsH - margin * 0.3f)
         cw = (area.width() + gap) / gc
         ch = (area.height() + gap) / gr
@@ -731,7 +794,7 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
             // los huecos libres de la cuadrícula de 12 × 6 (tócalos para añadir un widget ahí)
             fill.color = 0x0CFFFFFF
             for (y in 0 until gr) for (x in 0 until gc) {
-                if (!Box.fits(p, null, x, y, 1, 1)) continue
+                if (!fitsG(p, null, x, y, 1, 1)) continue
                 rr.set(area.left + x * cw, area.top + y * ch, area.left + (x + 1) * cw - max(gap, dp(4f)), area.top + (y + 1) * ch - max(gap, dp(4f)))
                 c.drawRoundRect(rr, dp(8f), dp(8f), fill)
             }
@@ -749,7 +812,7 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
         }
         if (drag != null) {
             // dónde caería y el widget siguiendo al dedo
-            rr.set(area.left + dragTX * cw, area.top + dragTY * ch, area.left + (dragTX + drag.w) * cw - gap, area.top + (dragTY + drag.h) * ch - gap)
+            rr.set(area.left + dragTX * cw, area.top + dragTY * ch, area.left + (dragTX + drag.gw) * cw - gap, area.top + (dragTY + drag.gh) * ch - gap)
             fill.color = if (dragOk) 0x2234D399 else 0x22F87171
             c.drawRoundRect(rr, radius, radius, fill)
             dash.color = if (dragOk) 0xFF34D399.toInt() else 0xFFF87171.toInt()
@@ -840,15 +903,31 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
         val sz = dp(13f)
         val h = dp(34f)
         val y = cutT + dp(10f)
-        val lbl = "Página " + (cur + 1) + " de " + pages.size + " · mantén y arrastra para mover"
-        var x = area.right
-        for (i in EDIT_LABELS.indices.reversed()) {
-            val tw = wd.measure(EDIT_LABELS[i], sz, 600) + dp(28f)
-            editBtn[i].set(x - tw, y, x, y + h)
-            x -= tw + dp(8f)
+        if (portrait) {
+            // en vertical no caben en una fila: arriba añadir/quitar, debajo la página, Ajustes y Listo
+            val g = dp(8f)
+            val w1 = (area.width() - g * 2f) / 3f
+            for (i in 0..2) editBtn[i].set(area.left + i * (w1 + g), y, area.left + i * (w1 + g) + w1, y + h)
+            val y2 = y + h + g
+            var x = area.right
+            for (i in EDIT_LABELS.size - 1 downTo 3) {
+                val tw = wd.measure(EDIT_LABELS[i], sz, 600) + dp(28f)
+                editBtn[i].set(x - tw, y2, x, y2 + h)
+                x -= tw + g
+            }
+            val lbl = "Página " + (cur + 1) + " de " + pages.size + " · arrastra para mover"
+            wd.text(c, wd.fit(lbl, x - area.left - dp(4f), sz, 500), area.left + dp(4f), y2 + h / 2f + sz * 0.36f, sz, textSub, 500)
+        } else {
+            val lbl = "Página " + (cur + 1) + " de " + pages.size + " · mantén y arrastra para mover"
+            var x = area.right
+            for (i in EDIT_LABELS.indices.reversed()) {
+                val tw = wd.measure(EDIT_LABELS[i], sz, 600) + dp(28f)
+                editBtn[i].set(x - tw, y, x, y + h)
+                x -= tw + dp(8f)
+            }
+            wd.text(c, wd.fit(lbl, x - area.left - dp(8f), sz, 500), area.left + dp(4f), y + h / 2f + sz * 0.36f, sz, textSub, 500)
         }
         editBtnN = EDIT_LABELS.size
-        wd.text(c, wd.fit(lbl, x - area.left - dp(8f), sz, 500), area.left + dp(4f), y + h / 2f + sz * 0.36f, sz, textSub, 500)
         for (i in EDIT_LABELS.indices) {
             val r = editBtn[i]
             fill.color = when {
@@ -861,16 +940,21 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
                 fill.color = 0x22FFFFFF
                 c.drawRoundRect(r, h / 2f, h / 2f, fill)
             }
-            wd.text(c, EDIT_LABELS[i], r.centerX(), r.centerY() + sz * 0.36f, sz, 0xFFFFFFFF.toInt(), 600, 1)
+            wd.text(c, wd.fit(EDIT_LABELS[i], r.width() - dp(12f), sz, 600), r.centerX(), r.centerY() + sz * 0.36f, sz, 0xFFFFFFFF.toInt(), 600, 1)
         }
     }
 
     // ---- hojas: añadir widget y nueva página
     private val sheetR = RectF()
     private val closeR = RectF()
-    private val sheetRects = Array(48) { RectF() }
-    private val sheetArgs = IntArray(48)
+    private val sheetRects = Array(64) { RectF() }
+    private val sheetArgs = IntArray(64)
     private var sheetN = 0
+    /** las hojas se desplazan con el dedo (la lista de widgets ya no se encoge para caber) */
+    private var sheetScroll = 0f
+    private var sheetScroll0 = 0f
+    private var sheetMax = 0f
+    private val sheetClip = RectF()
 
     private fun drawSheet(c: Canvas) {
         val a = sheetP.value.coerceIn(0f, 1f)
@@ -893,14 +977,26 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
         c.drawLine(closeR.centerX() - k, closeR.centerY() - k, closeR.centerX() + k, closeR.centerY() + k, line)
         c.drawLine(closeR.centerX() + k, closeR.centerY() - k, closeR.centerX() - k, closeR.centerY() + k, line)
         val top = sheetR.top + p + tsz * 1.9f
-        if (sheet == 1) {
-            var sz = dp(13f)
-            for (i in 0 until 8) {
-                if (palette(c, top, p, sz, false) <= sheetR.bottom - p * 0.5f) break
-                sz *= 0.88f
-            }
-            palette(c, top, p, sz, true)
-        } else templates(c, top, p)
+        sheetClip.set(sheetR.left, top - dp(6f), sheetR.right, sheetR.bottom - dp(8f))
+        // contenido: tamaño cómodo y, si no cabe, se desplaza (en vez de achicarse)
+        val sz = if (portrait) dp(16f) else dp(15f)
+        val end = if (sheet == 1) palette(c, top, p, sz, false) else templates(c, top, p, false)
+        sheetMax = max(0f, end + p * 0.5f - sheetClip.bottom)
+        sheetScroll = sheetScroll.coerceIn(0f, sheetMax)
+        c.save()
+        c.clipRect(sheetClip)
+        c.translate(0f, -sheetScroll)
+        if (sheet == 1) palette(c, top, p, sz, true) else templates(c, top, p, true)
+        c.restore()
+        if (sheetMax > 0f) {
+            // barra de desplazamiento fina a la derecha
+            val vis = sheetClip.height()
+            val bh = max(dp(28f), vis * vis / (vis + sheetMax))
+            val by = sheetClip.top + (vis - bh) * (sheetScroll / sheetMax)
+            rr.set(sheetR.right - dp(7f), by, sheetR.right - dp(4f), by + bh)
+            fill.color = 0x40FFFFFF
+            c.drawRoundRect(rr, dp(2f), dp(2f), fill)
+        }
         c.restore()
     }
 
@@ -932,7 +1028,8 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
                     c.drawCircle(x + sz * 1.1f, y + chipH / 2f, sz * 0.3f, fill)
                     wd.text(c, k.name, x + sz * 1.8f, y + chipH / 2f + sz * 0.36f, sz, textMain, 500)
                     if (sheetN < sheetRects.size) {
-                        sheetRects[sheetN].set(rr)
+                        // en coordenadas de pantalla (la hoja está desplazada)
+                        sheetRects[sheetN].set(rr.left, rr.top - sheetScroll, rr.right, rr.bottom - sheetScroll)
                         sheetArgs[sheetN] = i
                         sheetN++
                     }
@@ -944,14 +1041,17 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
         return y
     }
 
-    private fun templates(c: Canvas, top: Float, p: Float) {
+    /** tarjetas de plantillas; devuelve la y final (con draw = false solo mide) */
+    private fun templates(c: Canvas, top: Float, p: Float, draw: Boolean): Float {
         val n = Box.TEMPLATES.size
         val cols = if (sheetR.width() > sheetR.height() * 1.3f) 4 else 2
         val rows = (n + cols - 1) / cols
         val g = dp(12f)
         val cwid = (sheetR.width() - p * 2 - g * (cols - 1)) / cols
-        val chgt = (sheetR.bottom - p * 0.8f - top - g * (rows - 1)) / rows
-        val nameSz = min(dp(13.5f), chgt * 0.14f)
+        // tarjetas de un tamaño legible: si no caben todas, la hoja se desplaza
+        val chgt = max(dp(118f), (sheetR.bottom - p * 0.8f - top - g * (rows - 1)) / rows)
+        if (!draw) return top + rows * chgt + (rows - 1) * g
+        val nameSz = min(dp(14.5f), chgt * 0.14f)
         sheetN = 0
         for (i in 0 until n) {
             val t = Box.TEMPLATES[i]
@@ -963,7 +1063,7 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
             fill.color = 0x12FFFFFF
             c.drawRoundRect(rr, dp(14f), dp(14f), fill)
             if (sheetN < sheetRects.size) {
-                sheetRects[sheetN].set(rr)
+                sheetRects[sheetN].set(rr.left, rr.top - sheetScroll, rr.right, rr.bottom - sheetScroll)
                 sheetArgs[sheetN] = i
                 sheetN++
             }
@@ -989,12 +1089,14 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
             wd.text(c, wd.fit(t.name, cwid - dp(20f), nameSz, 600), l + dp(10f), tt + chgt - nameSz * 1.7f, nameSz, textMain, 600)
             wd.text(c, wd.fit(t.desc, cwid - dp(20f), nameSz * 0.82f, 400), l + dp(10f), tt + chgt - nameSz * 0.55f, nameSz * 0.82f, textDim, 400)
         }
+        return top + rows * chgt + (rows - 1) * g
     }
 
     fun openSheet(kind: Int, x: Int = -1, y: Int = -1) {
         sheet = kind
         addX = x
         addY = y
+        sheetScroll = 0f
         sheetP.snap(0f)
         sheetP.to(1f)
         ticker.kick()
@@ -1013,6 +1115,7 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
             closeSheet()
             return
         }
+        if (!sheetClip.contains(x, y)) return
         for (i in 0 until sheetN) if (sheetRects[i].contains(x, y)) {
             Hx.fire(this, S.HE_SETTING)
             if (sheet == 1) addWidget(Box.KINDS[sheetArgs[i]].id) else addPage(Box.TEMPLATES[sheetArgs[i]])
@@ -1040,12 +1143,19 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
 
     private fun addWidget(type: String) {
         val p = pages.getOrNull(cur) ?: return
-        val it = Box.place(p, type, addX, addY)
+        // en vertical el hueco tocado es de la cuadrícula vertical: en horizontal va donde quepa
+        var it = Box.place(p, type, if (portrait) -1 else addX, if (portrait) -1 else addY)
         closeSheet()
+        // como pantalla de inicio (en vertical) manda la colocación vertical: aunque la horizontal esté llena, se añade
+        if (it == null && portrait) {
+            val k = Box.kind(type)
+            it = Box.Item(type, 0, 0, k.minW, k.minH)
+        }
         if (it == null) {
             act.toast("No cabe en esta página: haz hueco o crea otra página")
             return
         }
+        if (portrait) placePortrait(p, it, addX, addY)
         p.items.add(it)
         save()
     }
@@ -1054,6 +1164,8 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
         closeSheet()
         pages.add(cur + 1, t.build())
         save()
+        // editando en vertical, la página nueva también queda con su colocación vertical fija
+        if (editing && portrait) freezePortrait()
         goPage(cur + 1)
     }
 
@@ -1077,6 +1189,7 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
         Hx.fire(this, S.HE_LONG)
         act.applyOrientation()
         layoutGrid()
+        if (portrait) freezePortrait()
         invalidate()
     }
 
@@ -1282,7 +1395,10 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
                     swallow = true
                     return true
                 }
-                if (sheet != 0) return true
+                if (sheet != 0) {
+                    sheetScroll0 = sheetScroll
+                    return true
+                }
                 if (editing) {
                     editDown(x, y)
                     invalidate()
@@ -1313,7 +1429,13 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
                     if (sheet == 0 && !photoOpen && dragItem == null && abs(dx) > abs(dy) && (S.b(S.BX_SWIPE) || editing)) paging = true
                 }
                 if (photoOpen) return true
-                if (sheet != 0) return true
+                if (sheet != 0) {
+                    if (moved && sheetMax > 0f) {
+                        sheetScroll = (sheetScroll0 - dy).coerceIn(0f, sheetMax)
+                        invalidate()
+                    }
+                    return true
+                }
                 if (editing && dragItem != null) {
                     editMove(x, y)
                     return true
@@ -1424,8 +1546,8 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
                 grabDY = y - rr.top
                 dragL = rr.left
                 dragT = rr.top
-                dragTX = it.x
-                dragTY = it.y
+                dragTX = it.gx
+                dragTY = it.gy
                 dragOk = true
                 return
             }
@@ -1440,21 +1562,29 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
             1 -> {
                 dragL = x - grabDX
                 dragT = y - grabDY
-                val tx = Math.round((dragL - area.left) / cw).coerceIn(0, Box.COLS - it.w)
-                val ty = Math.round((dragT - area.top) / ch).coerceIn(0, Box.ROWS - it.h)
+                val tx = Math.round((dragL - area.left) / cw).coerceIn(0, max(0, gc - it.gw))
+                val ty = Math.round((dragT - area.top) / ch).coerceIn(0, max(0, gr - it.gh))
                 if (tx != dragTX || ty != dragTY || !dragOk) {
                     dragTX = tx
                     dragTY = ty
-                    dragOk = Box.fits(p, it, tx, ty, it.w, it.h)
+                    dragOk = fitsG(p, it, tx, ty, it.gw, it.gh)
                 }
             }
             2 -> {
                 val k = Box.kind(it.type)
-                val nw = Math.round((x - (area.left + it.x * cw) + gap / 2f) / cw).coerceIn(k.minW, Box.COLS - it.x)
-                val nh = Math.round((y - (area.top + it.y * ch) + gap / 2f) / ch).coerceIn(k.minH, Box.ROWS - it.y)
-                if ((nw != it.w || nh != it.h) && Box.fits(p, it, it.x, it.y, nw, nh)) {
-                    it.w = nw
-                    it.h = nh
+                val minW = min(k.minW, gc)
+                val nw = Math.round((x - (area.left + it.gx * cw) + gap / 2f) / cw).coerceIn(minW, max(minW, gc - it.gx))
+                val nh = Math.round((y - (area.top + it.gy * ch) + gap / 2f) / ch).coerceIn(k.minH, max(k.minH, gr - it.gy))
+                if ((nw != it.gw || nh != it.gh) && fitsG(p, it, it.gx, it.gy, nw, nh)) {
+                    if (portrait) {
+                        it.px = it.gx
+                        it.py = it.gy
+                        it.pw = nw
+                        it.ph = nh
+                    } else {
+                        it.w = nw
+                        it.h = nh
+                    }
                     it.gw = nw
                     it.gh = nh
                     Hx.fire(this, S.HE_PAGE)
@@ -1468,9 +1598,16 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
         val it = dragItem ?: return
         val p = pages.getOrNull(cur)
         when (dragMode) {
-            1 -> if (moved && dragOk && (dragTX != it.x || dragTY != it.y)) {
-                it.x = dragTX
-                it.y = dragTY
+            1 -> if (moved && dragOk && (dragTX != it.gx || dragTY != it.gy)) {
+                if (portrait) {
+                    it.px = dragTX
+                    it.py = dragTY
+                    it.pw = it.gw
+                    it.ph = it.gh
+                } else {
+                    it.x = dragTX
+                    it.y = dragTY
+                }
                 save()
             }
             2 -> save()

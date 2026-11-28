@@ -550,8 +550,16 @@ class SettingsActivity : Activity() {
     /** lo que tienes elegido en cada menú, para la portada (una línea) */
     private fun catSummary(i: Int): String = try {
         when (i) {
-            PAGE_HOME -> "Modo " + ScreenModes.NAMES[ScreenModes.mode()] + " · " + Prefs.columns + " columnas · reloj " +
-                CLOCK.getOrElse(Prefs.clockStyle) { CLOCK[0] }
+            PAGE_HOME -> {
+                val m = ScreenModes.mode()
+                "Modo " + ScreenModes.NAMES[m] + when {
+                    m == ScreenModes.BOX -> " · panel de widgets"
+                    m == ScreenModes.CLASSIC || m == ScreenModes.NO_DRAWER -> " · " + Prefs.columns + " columnas · reloj " +
+                        CLOCK.getOrElse(Prefs.clockStyle) { CLOCK[0] }
+                    ScreenModes.clockOff(m) -> ""
+                    else -> " · reloj " + CLOCK.getOrElse(Prefs.clockStyle) { CLOCK[0] }
+                }
+            }
             PAGE_DOCK -> "Diseño " + DockDesigns.NAMES.getOrElse(S.i(S.K_DESIGN)) { DockDesigns.NAMES[0] } + " · " +
                 DOCK.getOrElse(Prefs.dockMode) { DOCK[0] }
             PAGE_APPS -> DRAWER.getOrElse(Prefs.drawerStyle) { DRAWER[0] } + " · " + Prefs.drawerCols + " columnas"
@@ -617,96 +625,213 @@ class SettingsActivity : Activity() {
             c.addView(t)
         }
         basicSettings(c, i)
-        detailSections(c, i)
+        // en Pantalla de inicio las secciones van con su modo (dentro de basicSettings)
+        if (i != PAGE_HOME) detailSections(c, i)
+    }
+
+    /** ajustes del modo de pantalla [m], y nada de los otros modos */
+    private fun showModeSettings(box: LinearLayout, m: Int, animate: Boolean) {
+        box.removeAllViews()
+        sectionLabel(box, "Ajustes del modo " + ScreenModes.NAMES[m])
+        when (m) {
+            ScreenModes.CLASSIC, ScreenModes.NO_DRAWER -> classicSettings(box)
+            ScreenModes.BOX -> boxModeSettings(box)
+            else -> otherModeSettings(box, m)
+        }
+        detailSections(box, PAGE_HOME) { sec -> secForMode(sec, m) }
+        if (animate) for (n in 0 until box.childCount) {
+            val ch = box.getChildAt(n)
+            ch.alpha = 0f
+            ch.translationY = dp(16f)
+            ch.animate().alpha(1f).translationY(0f).setStartDelay(min(n, 8) * 30L).setDuration(340).setInterpolator(ease).start()
+        }
+    }
+
+    /** qué secciones de «Más opciones», «Reloj y fecha», «Iconos»... son de este modo */
+    private fun secForMode(sec: Menus.Sec, m: Int): Boolean {
+        // las del Mosaico, el Zen y Nioro Box se muestran en su propio modo
+        if (sec.title == S.MZG || sec.title == S.ZWG || sec.title == S.BXG) return false
+        return when (m) {
+            ScreenModes.CLASSIC, ScreenModes.NO_DRAWER -> true
+            ScreenModes.BOX -> false
+            else -> sec.header == "Reloj y fecha" && !ScreenModes.clockOff(m)
+        }
+    }
+
+    private fun dockIdFor(m: Int): Int = when (m) {
+        ScreenModes.MOSAIC -> S.H_DOCK_MOSAIC
+        ScreenModes.CARDS -> S.H_DOCK_CARDS
+        ScreenModes.SIDEBAR -> S.H_DOCK_SIDE
+        else -> S.H_DOCK_ZEN
+    }
+
+    /** miniaturas de los modos (para repintarlas al cambiar el dock) */
+    private val modeThumbs = ArrayList<ScreenModeThumb>()
+
+    /** Clásico y Sin cajón: páginas de iconos, cuadrícula, reloj y fondo */
+    private fun classicSettings(box: LinearLayout) {
+        // vista previa en vivo de la pantalla de inicio
+        val pk = card(box, dp(12f).toInt())
+        val gp = GridPreview(this)
+        pk.addView(gp, LinearLayout.LayoutParams(-1, dp(300f).toInt()))
+
+        sectionLabel(box, "Organización")
+        val ko = card(box)
+        choice(ko, "Cómo se colocan los iconos", HomeLayout.NAMES, S.i(S.H_LAYOUT), -1, HomeLayout.DESC) {
+            S.set(S.H_LAYOUT, it.toFloat())
+            gp.invalidate()
+        }
+
+        sectionLabel(box, "Iconos")
+        val k0 = card(box)
+        choice(k0, "Forma de los iconos", SHAPES, Prefs.iconShape, -1, SHAPE_DESC) {
+            if (Prefs.iconShape != it) {
+                Prefs.iconShape = it
+                gp.busy = true
+                gp.invalidate()
+                AppRepo.load(this) {
+                    if (AppRepo.bakedShape == Prefs.iconShape) gp.busy = false
+                    gp.invalidate()
+                }
+            }
+        }
+
+        sectionLabel(box, "Cuadrícula")
+        val k = card(box)
+        choice(k, "Columnas", COLS, (Prefs.columns - 3).coerceIn(0, 3), -1, null) {
+            Prefs.columns = it + 3
+            gp.invalidate()
+        }
+        divider(k, 0f)
+        choice(k, "Filas", ROWS, if (Prefs.rows <= 0) 0 else (Prefs.rows - 3).coerceIn(1, 4), -1, null) {
+            Prefs.rows = if (it == 0) 0 else it + 3
+            gp.invalidate()
+        }
+        divider(k, 0f)
+        slider(k, "Tamaño de iconos", 40, 72, Prefs.iconDp, " dp") {
+            Prefs.iconDp = it
+            gp.invalidate()
+        }
+        divider(k, 0f)
+        slider(k, "Tamaño del texto", 9, 16, Prefs.labelSize, " sp") {
+            Prefs.labelSize = it
+            gp.invalidate()
+        }
+        divider(k, 0f)
+        toggle(k, "Mostrar nombres", "Texto bajo cada icono", Prefs.labels) {
+            Prefs.labels = it
+            gp.invalidate()
+        }
+
+        sectionLabel(box, "Reloj")
+        val kc = card(box)
+        choice(kc, "Diseño del reloj", CLOCK, Prefs.clockStyle, -1, null) {
+            Prefs.clockStyle = it
+            gp.invalidate()
+        }
+        val tipc = text("Mantén pulsado el reloj en el inicio para cambiar colores, formato, posición y tamaño.", 13f, 400, OneColors.SUB)
+        tipc.setPadding(dp(20f).toInt(), dp(6f).toInt(), dp(16f).toInt(), dp(4f).toInt())
+        kc.addView(tipc)
+
+        sectionLabel(box, "Fondo y apps")
+        val k2 = card(box, dp(6f).toInt())
+        button(k2, "Fondo de pantalla", null, Glyphs.WALLPAPER) {
+            tryStart(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Fondo de pantalla"))
+        }
+        divider(k2, dp(60f))
+        var hiddenSub: TextView? = null
+        hiddenSub = button(k2, "Mostrar apps ocultas", Prefs.hidden().size.toString() + " ocultas", Glyphs.GRID) {
+            Prefs.setHidden(emptyList())
+            hiddenSub?.text = "0 ocultas"
+            toast("Apps visibles de nuevo")
+        }
+        divider(k2, dp(60f))
+        button(k2, "Restablecer inicio y dock", "Vuelve a la organización inicial", Glyphs.HOME) {
+            Prefs.resetLayout()
+            toast("Se reorganizará al volver al inicio")
+        }
+    }
+
+    /** Mosaico, Tarjetas, Minimalista, Zen y Barra lateral: solo lo que usa cada uno */
+    private fun otherModeSettings(box: LinearLayout, m: Int) {
+        if (ScreenModes.dockOptional(m)) {
+            val kd = card(box)
+            toggle(kd, "Dock", "Apágalo para que " + ScreenModes.NAMES[m] + " ocupe toda la pantalla", S.b(dockIdFor(m))) {
+                S.set(dockIdFor(m), if (it) 1f else 0f)
+                for (x in modeThumbs) if (x.idx == m) x.invalidate()
+            }
+        }
+        // ajustes propios del modo (Mosaico y Zen), directamente aquí
+        val own = when (m) {
+            ScreenModes.MOSAIC -> S.MZG
+            ScreenModes.ZEN -> S.ZWG
+            else -> null
+        }
+        val sec = if (own != null) Menus.forMenu(PAGE_HOME).firstOrNull { it.title == own } else null
+        if (sec != null) {
+            sectionLabel(box, if (m == ScreenModes.MOSAIC) "Mosaicos" else "Viento e imanes")
+            val ko = card(box)
+            for ((n, id) in sec.ids.withIndex()) {
+                if (n > 0) divider(ko, 0f)
+                item(ko, S.defs[id], false)
+            }
+        }
+        if (m == ScreenModes.CARDS || m == ScreenModes.ZEN || m == ScreenModes.SIDEBAR) {
+            sectionLabel(box, "Iconos")
+            val ki = card(box)
+            choice(ki, "Forma de los iconos", SHAPES, Prefs.iconShape, -1, SHAPE_DESC) {
+                if (Prefs.iconShape != it) {
+                    Prefs.iconShape = it
+                    AppRepo.load(this) {}
+                }
+            }
+        }
+        if (m != ScreenModes.MOSAIC) {
+            sectionLabel(box, "Reloj")
+            val kc = card(box)
+            choice(kc, "Diseño del reloj", CLOCK, Prefs.clockStyle, -1, null) { Prefs.clockStyle = it }
+            val tipc = text("Mantén pulsado el reloj en el inicio para cambiar colores, formato, posición y tamaño.", 13f, 400, OneColors.SUB)
+            tipc.setPadding(dp(20f).toInt(), dp(6f).toInt(), dp(16f).toInt(), dp(4f).toInt())
+            kc.addView(tipc)
+        }
+        sectionLabel(box, "Fondo")
+        val kf = card(box, dp(6f).toInt())
+        button(kf, "Fondo de pantalla", null, Glyphs.WALLPAPER) {
+            tryStart(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Fondo de pantalla"))
+        }
+    }
+
+    /** Nioro Box como pantalla de inicio: lo que se usa a diario, y el resto en su página */
+    private fun boxModeSettings(box: LinearLayout) {
+        val kt = card(box, dp(14f).toInt())
+        val tip = text("Mantén pulsado el panel en el inicio para mover y cambiar el tamaño de las tarjetas, añadir widgets o páginas. " +
+            "En vertical tiene su propia colocación.", 13.5f, 400, OneColors.SUB)
+        tip.setPadding(dp(18f).toInt(), 0, dp(16f).toInt(), 0)
+        kt.addView(tip)
+        sectionLabel(box, "Panel")
+        val kp = card(box)
+        val ids = intArrayOf(S.BX_LOOK, S.BX_BG, S.BX_ACCENT, S.BX_SECONDS, S.BX_TEMP, S.BX_HOME_ORIENT, S.BX_SWIPE, S.BX_PHOTO_SECS, S.BX_HOMEBACK)
+        for ((n, id) in ids.withIndex()) {
+            if (n > 0) divider(kp, 0f)
+            item(kp, S.defs[id], false)
+        }
+        sectionLabel(box, "Más de Nioro Box")
+        val km = card(box, dp(6f).toInt())
+        advRow(km, Glyphs.GRID, 0xFF8B5CF6.toInt(), "Todo Nioro Box", "Permisos (fotos, tiempo, música…), panel de escritorio y más ajustes") {
+            push(buildBox())
+        }
     }
 
     private fun basicSettings(c: LinearLayout, i: Int) {
         when (i) {
             PAGE_HOME -> {
-                // modos de pantalla: cambian toda la pantalla de inicio
+                // modos de pantalla: al elegir uno, debajo aparecen solo sus ajustes
                 sectionLabel(c, "Modo de pantalla")
-                screenModesCard(c)
-
-                // vista previa en vivo de la pantalla de inicio
-                val pk = card(c, dp(12f).toInt())
-                val gp = GridPreview(this)
-                pk.addView(gp, LinearLayout.LayoutParams(-1, dp(300f).toInt()))
-
-                sectionLabel(c, "Organización")
-                val ko = card(c)
-                choice(ko, "Cómo se colocan los iconos", HomeLayout.NAMES, S.i(S.H_LAYOUT), -1, HomeLayout.DESC) {
-                    S.set(S.H_LAYOUT, it.toFloat())
-                    gp.invalidate()
-                }
-
-                sectionLabel(c, "Iconos")
-                val k0 = card(c)
-                choice(k0, "Forma de los iconos", SHAPES, Prefs.iconShape, -1, SHAPE_DESC) {
-                    if (Prefs.iconShape != it) {
-                        Prefs.iconShape = it
-                        gp.busy = true
-                        gp.invalidate()
-                        AppRepo.load(this) {
-                            if (AppRepo.bakedShape == Prefs.iconShape) gp.busy = false
-                            gp.invalidate()
-                        }
-                    }
-                }
-
-                sectionLabel(c, "Cuadrícula")
-                val k = card(c)
-                choice(k, "Columnas", COLS, (Prefs.columns - 3).coerceIn(0, 3), -1, null) {
-                    Prefs.columns = it + 3
-                    gp.invalidate()
-                }
-                divider(k, 0f)
-                choice(k, "Filas", ROWS, if (Prefs.rows <= 0) 0 else (Prefs.rows - 3).coerceIn(1, 4), -1, null) {
-                    Prefs.rows = if (it == 0) 0 else it + 3
-                    gp.invalidate()
-                }
-                divider(k, 0f)
-                slider(k, "Tamaño de iconos", 40, 72, Prefs.iconDp, " dp") {
-                    Prefs.iconDp = it
-                    gp.invalidate()
-                }
-                divider(k, 0f)
-                slider(k, "Tamaño del texto", 9, 16, Prefs.labelSize, " sp") {
-                    Prefs.labelSize = it
-                    gp.invalidate()
-                }
-                divider(k, 0f)
-                toggle(k, "Mostrar nombres", "Texto bajo cada icono", Prefs.labels) {
-                    Prefs.labels = it
-                    gp.invalidate()
-                }
-
-                sectionLabel(c, "Reloj")
-                val kc = card(c)
-                choice(kc, "Diseño del reloj", CLOCK, Prefs.clockStyle, -1, null) {
-                    Prefs.clockStyle = it
-                    gp.invalidate()
-                }
-                val tipc = text("Mantén pulsado el reloj en el inicio para cambiar colores, formato, posición y tamaño.", 13f, 400, OneColors.SUB)
-                tipc.setPadding(dp(20f).toInt(), dp(6f).toInt(), dp(16f).toInt(), dp(4f).toInt())
-                kc.addView(tipc)
-
-                sectionLabel(c, "Fondo y apps")
-                val k2 = card(c, dp(6f).toInt())
-                button(k2, "Fondo de pantalla", null, Glyphs.WALLPAPER) {
-                    tryStart(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Fondo de pantalla"))
-                }
-                divider(k2, dp(60f))
-                var hiddenSub: TextView? = null
-                hiddenSub = button(k2, "Mostrar apps ocultas", Prefs.hidden().size.toString() + " ocultas", Glyphs.GRID) {
-                    Prefs.setHidden(emptyList())
-                    hiddenSub?.text = "0 ocultas"
-                    toast("Apps visibles de nuevo")
-                }
-                divider(k2, dp(60f))
-                button(k2, "Restablecer inicio y dock", "Vuelve a la organización inicial", Glyphs.HOME) {
-                    Prefs.resetLayout()
-                    toast("Se reorganizará al volver al inicio")
-                }
+                val modeBox = LinearLayout(this)
+                modeBox.orientation = LinearLayout.VERTICAL
+                screenModesCard(c) { m -> showModeSettings(modeBox, m, true) }
+                c.addView(modeBox)
+                showModeSettings(modeBox, ScreenModes.mode(), false)
             }
             PAGE_DOCK -> {
                 sectionLabel(c, "Diseños del dock")
@@ -811,8 +936,17 @@ class SettingsActivity : Activity() {
     )
 
     /** todos los ajustes detallados de este menú, ordenados por secciones */
-    private fun detailSections(c: LinearLayout, menu: Int) {
-        val secs = Menus.forMenu(menu)
+    /** ajustes que ya están arriba (galería de modos, dock de cada modo): no se repiten abajo */
+    private val shownAbove by lazy { setOf(S.H_SCREEN, S.H_DOCK_MOSAIC, S.H_DOCK_CARDS, S.H_DOCK_SIDE, S.H_DOCK_ZEN) }
+
+    private fun detailSections(c: LinearLayout, menu: Int, keep: (Menus.Sec) -> Boolean = { true }) {
+        val secs = Menus.forMenu(menu).filter(keep).mapNotNull { sec ->
+            if (sec.ids.none { it in shownAbove }) sec
+            else {
+                val ids = sec.ids.filter { it !in shownAbove }.toIntArray()
+                if (ids.isEmpty()) null else Menus.Sec(sec.menu, sec.header, sec.title, sec.kind, ids, sec.order)
+            }
+        }
         if (secs.isEmpty()) return
         var lastHeader = ""
         var k: LinearLayout? = null
@@ -886,12 +1020,13 @@ class SettingsActivity : Activity() {
     }
 
     /** galería de los 7 modos de pantalla: cada miniatura dibuja el modo; tocar uno lo aplica */
-    private fun screenModesCard(c: LinearLayout) {
+    private fun screenModesCard(c: LinearLayout, onPick: (Int) -> Unit) {
         val k = card(c, dp(12f).toInt())
         val cur = ScreenModes.mode()
         val desc = text(ScreenModes.DESC[cur], 13.5f, 400, OneColors.SUB)
         desc.setPadding(dp(18f).toInt(), dp(6f).toInt(), dp(16f).toInt(), dp(4f).toInt())
-        val thumbs = ArrayList<ScreenModeThumb>()
+        val thumbs = modeThumbs
+        thumbs.clear()
         var row: LinearLayout? = null
         val perRow = 4
         val n = ScreenModes.NAMES.size
@@ -907,6 +1042,10 @@ class SettingsActivity : Activity() {
             t.picked = cur == i
             t.contentDescription = ScreenModes.NAMES[i]
             t.setOnClickListener { v ->
+                val old = ScreenModes.mode()
+                if (old == i) return@setOnClickListener
+                // al pasar a Nioro Box se recuerda el modo de antes (para volver desde sus ajustes)
+                if (i == ScreenModes.BOX) Box.prefs(this).edit().putInt("prevScreen", old).apply()
                 S.set(S.H_SCREEN, i.toFloat())
                 for (x in thumbs) {
                     x.picked = x.idx == i
@@ -918,7 +1057,7 @@ class SettingsActivity : Activity() {
                 v.scaleX = 0.9f
                 v.scaleY = 0.9f
                 v.animate().scaleX(1f).scaleY(1f).setInterpolator(android.view.animation.OvershootInterpolator(3f)).setDuration(320).start()
-                toast("Modo de pantalla: " + ScreenModes.NAMES[i])
+                onPick(i)
             }
             thumbs.add(t)
             row?.addView(t, LinearLayout.LayoutParams(0, dp(136f).toInt(), 1f).apply {
@@ -936,31 +1075,6 @@ class SettingsActivity : Activity() {
             })
         }
         k.addView(desc)
-        // ajustes propios del Mosaico (estilo Windows Phone)
-        val mzSec = Menus.forMenu(PAGE_HOME).firstOrNull { it.title == S.MZG }
-        if (mzSec != null) {
-            divider(k, 0f)
-            advRow(k, Glyphs.GRID, 0xFF1BA1E2.toInt(), "Ajustes del Mosaico", "Colores, fondo, columnas, mosaicos vivos y animaciones") { push(buildSection(mzSec)) }
-        }
-        val zwSec = Menus.forMenu(PAGE_HOME).firstOrNull { it.title == S.ZWG }
-        if (zwSec != null) {
-            divider(k, 0f)
-            advRow(k, Glyphs.MOTION, 0xFF7DD3FC.toInt(), "Ajustes del Zen", "Viento, inclinación, torbellino e imanes") { push(buildSection(zwSec)) }
-        }
-        // en los modos que ya muestran todas las apps, el dock se puede quitar
-        divider(k, 0f)
-        val docks = arrayOf(
-            Triple("Dock en Mosaico", S.H_DOCK_MOSAIC, ScreenModes.MOSAIC),
-            Triple("Dock en Tarjetas", S.H_DOCK_CARDS, ScreenModes.CARDS),
-            Triple("Dock en Barra lateral", S.H_DOCK_SIDE, ScreenModes.SIDEBAR),
-            Triple("Dock en Zen", S.H_DOCK_ZEN, ScreenModes.ZEN)
-        )
-        for ((title, id, m) in docks) {
-            toggle(k, title, "Apágalo para que " + ScreenModes.NAMES[m] + " ocupe toda la pantalla", S.b(id)) {
-                S.set(id, if (it) 1f else 0f)
-                for (x in thumbs) if (x.idx == m) x.invalidate()
-            }
-        }
     }
 
     /** efectos animados de color con una zona de prueba en vivo (se puede tocar) */

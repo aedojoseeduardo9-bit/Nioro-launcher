@@ -100,5 +100,18 @@ shot bh01_inicio_box 1
 back; shot bh02_tras_atras 2
 timeout 20 adb shell input swipe 950 1200 100 1200 250; shot bh03_pagina2 3
 timeout 20 adb shell input keyevent 3; sleep 3; shot bh04_tecla_inicio 1
+# editar en vertical: no debe girar; la lista de widgets, grande y desplazable
+SVALS="$B,home.screen=7" prefs 0; boxpages "Inicio del móvil"; start; sleep 4
+hold 540 1300; shot bh05_editar_vertical 2
+timeout 20 adb shell input tap 190 170; shot bh06_lista_widgets 2
+timeout 20 adb shell input swipe 540 1900 540 800 500; shot bh07_lista_desplazada 2
+back; sleep 1; back; sleep 2
+# Ajustes > Pantalla de inicio: solo los ajustes del modo elegido
+timeout 60 adb shell am start -S -W -n $P/.SettingsActivity --ei page 0 > /dev/null 2>&1; sleep 6
+timeout 20 adb shell input swipe 540 1900 540 700 500; sleep 2; shot bh08_ajustes_modo_box 1
+SVALS="$B,home.screen=2" prefs 0; timeout 60 adb shell am start -S -W -n $P/.SettingsActivity --ei page 0 > /dev/null 2>&1; sleep 6
+timeout 20 adb shell input swipe 540 1900 540 700 500; sleep 2; shot bh09_ajustes_modo_mosaico 1
+SVALS="$B,home.screen=0" prefs 0; timeout 60 adb shell am start -S -W -n $P/.SettingsActivity --ei page 0 > /dev/null 2>&1; sleep 6
+timeout 20 adb shell input swipe 540 1900 540 700 500; sleep 2; shot bh10_ajustes_modo_clasico 1
 echo "-- cierres (Box como inicio)"
 adb logcat -d -s AndroidRuntime:E | grep -A30 "FATAL EXCEPTION" | head -60
