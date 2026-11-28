@@ -2418,15 +2418,15 @@ class HomeView(ctx: Context) : View(ctx) {
                 }
                 drawIconAt(c, e, cx, cy, iconPx * sc, al, true)
                 if (ed > 0.01f) {
-                    // botón "−" para quitar el icono: aparecen en cascada, inflándose
+                    // botón basurero (rojo) para quitar el icono del inicio: aparecen en cascada, inflándose
                     val bq = pop(clamp01((ed - 0.1f - min(local, 15) * 0.02f) / 0.5f))
                     val ba = clamp01(bq * 1.5f) * al
                     val bx = cx - iconPx * sc / 2f + dp(3f)
                     val by = cy - iconPx * sc / 2f + dp(3f)
-                    badgePaint.color = Color.WHITE
-                    badgePaint.alpha = (235 * ba).toInt().coerceIn(0, 255)
-                    c.drawCircle(bx, by, dp(11f) * bq, badgePaint)
-                    Glyphs.draw(c, Glyphs.MINUS, bx, by, dp(16f) * bq, 0xFF1B2440.toInt(), ba)
+                    badgePaint.color = 0xFFEF4444.toInt()
+                    badgePaint.alpha = (245 * ba).toInt().coerceIn(0, 255)
+                    c.drawCircle(bx, by, dp(12.5f) * bq, badgePaint)
+                    Glyphs.draw(c, Glyphs.TRASH, bx, by, dp(16f) * bq, Color.WHITE, ba)
                 }
             }
             // iconos que se fueron: se encogen en su sitio
@@ -2645,12 +2645,22 @@ class HomeView(ctx: Context) : View(ctx) {
         val k = dragKey ?: return
         if (touchMode != M_DRAG) return
         val e = AppRepo.get(k) ?: return
-        if (dragY < insetTop + dp(80f) && !dragFromDock && S.b(S.H_REMOVE_DRAG)) {
-            tmpRect.set(width / 2f - dp(70f), insetTop + dp(16f), width / 2f + dp(70f), insetTop + dp(58f))
-            glass.draw(c, tmpRect, dp(21f), 1f, true, S.SF_REMOVE)
+        if (!dragFromDock && S.b(S.H_REMOVE_DRAG)) {
+            // el basurero se ve desde que empiezas a arrastrar; encima de él se pone rojo y crece
+            val over = dragY < insetTop + dp(80f)
+            val grow = if (over) dp(10f) else 0f
+            tmpRect.set(width / 2f - dp(86f) - grow, insetTop + dp(14f), width / 2f + dp(86f) + grow, insetTop + dp(60f) + grow * 0.4f)
+            glass.draw(c, tmpRect, tmpRect.height() / 2f, 1f, true, S.SF_REMOVE)
+            if (over) {
+                badgePaint.color = 0xFFEF4444.toInt()
+                badgePaint.alpha = 225
+                c.drawRoundRect(tmpRect, tmpRect.height() / 2f, tmpRect.height() / 2f, badgePaint)
+            }
+            hintPaint.color = Color.WHITE
             hintPaint.textSize = dp(14f)
             hintPaint.textAlign = Paint.Align.CENTER
-            c.drawText("Quitar", tmpRect.centerX(), tmpRect.centerY() + dp(5f), hintPaint)
+            Glyphs.draw(c, Glyphs.TRASH, tmpRect.centerX() - dp(50f), tmpRect.centerY(), dp(20f), Color.WHITE, 1f)
+            c.drawText("Quitar del inicio", tmpRect.centerX() + dp(12f), tmpRect.centerY() + dp(5f), hintPaint)
         }
         val lift = dragLift.value
         val size = (if (dragFromDock) dockIconPx else iconPx) * lerp(1f, 1.22f, lift)

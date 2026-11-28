@@ -776,6 +776,7 @@ object BoxData {
         appKeys.clear()
         val ak = p.getString("apps", null)
         if (ak == null) appKeys.addAll(Prefs.dockKeys()) else appKeys.addAll(ak.split('\n').filter { it.isNotBlank() })
+        loadExtra(p)
         newDay()
     }
 
@@ -950,6 +951,697 @@ object BoxData {
     fun cityName(tz: String): String {
         for ((n, z) in WORLD) if (z == tz) return n
         return tz.substringAfterLast('/').replace('_', ' ')
+    }
+
+    // ================================================================ Fotos (con «recuerdos de este día»)
+    class Photo(val id: Long, val uri: android.net.Uri, val taken: Long)
+
+    var photos: List<Photo> = emptyList()
+        private set
+    var photoIdx = 0
+        private set
+    var photoBmp: Bitmap? = null
+        private set
+    var photoBmpId = -1L
+        private set
+    /** la lista son fotos de un día como hoy de otros años */
+    var photoMemories = false
+        private set
+    var photoState = 0
+        private set
+    var bigBmp: Bitmap? = null
+        private set
+    var bigId = -1L
+        private set
+    private var photosT = 0L
+    var photoChanged = 0L
+
+    fun photosOk(ctx: Context): Boolean =
+        has(ctx, if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE) ||
+            (Build.VERSION.SDK_INT >= 34 && has(ctx, "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"))
+
+    fun currentPhoto(): Photo? = photos.getOrNull(photoIdx)
+
+    fun refreshPhotos(ctx: Context, force: Boolean = false) {
+        if (!photosOk(ctx)) {
+            photos = emptyList()
+            photoState = 0
+            return
+        }
+        val now = System.currentTimeMillis()
+        if (!force && now - photosT < (if (photos.isEmpty()) 60_000L else 10 * 60_000L)) return
+        photosT = now
+        val app = ctx.applicationContext
+        exec.execute {
+            val all = ArrayList<Photo>()
+            try {
+                val uri = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                val proj = arrayOf(android.provider.MediaStore.Images.Media._ID, android.provider.MediaStore.Images.Media.DATE_TAKEN,
+                    android.provider.MediaStore.Images.Media.DATE_ADDED)
+                app.contentResolver.query(uri, proj, null, null, android.provider.MediaStore.Images.Media.DATE_ADDED + " DESC")?.use { c ->
+                    while (c.moveToNext() && all.size < 2000) {
+                        val id = c.getLong(0)
+                        var t = c.getLong(1)
+                        if (t <= 0L) t = c.getLong(2) * 1000L
+                        all.add(Photo(id, ContentUris.withAppendedId(uri, id), t))
+                    }
+                }
+            } catch (t: Throwable) {
+                android.util.Log.w("NioroBox", "no se pudieron leer las fotos", t)
+            }
+            android.util.Log.i("NioroBox", "fotos encontradas: " + all.size)
+            // recuerdos: fotos de un día como hoy de años anteriores (como Google Fotos)
+            val cal = Calendar.getInstance()
+            val m = cal.get(Calendar.MONTH)
+            val d = cal.get(Calendar.DAY_OF_MONTH)
+            val y = cal.get(Calendar.YEAR)
+            val mem = all.filter {
+                cal.timeInMillis = it.taken
+                cal.get(Calendar.MONTH) == m && cal.get(Calendar.DAY_OF_MONTH) == d && cal.get(Calendar.YEAR) < y
+            }
+            val list = if (mem.isNotEmpty()) mem.shuffled() else all.take(80).shuffled()
+            main.post {
+                photos = list
+                photoMemories = mem.isNotEmpty()
+                photoIdx = 0
+                photoState = if (list.isEmpty()) 3 else 2
+                photoChanged = System.currentTimeMillis()
+                loadPhoto(app)
+                onChange?.invoke()
+            }
+        }
+    }
+
+    fun nextPhoto(ctx: Context) {
+        if (photos.size < 2) return
+        photoIdx = (photoIdx + 1) % photos.size
+        photoChanged = System.currentTimeMillis()
+        loadPhoto(ctx.applicationContext)
+    }
+
+    private fun thumb(ctx: Context, p: Photo, size: Int): Bitmap? = try {
+        ctx.contentResolver.loadThumbnail(p.uri, android.util.Size(size, size), null)
+    } catch (t: Throwable) {
+        null
+    }
+
+    private fun loadPhoto(ctx: Context) {
+        val p = currentPhoto() ?: return
+        exec.execute {
+            val b = thumb(ctx, p, 720)
+            main.post {
+                if (b != null && currentPhoto()?.id == p.id) {
+                    photoBmp = b
+                    photoBmpId = p.id
+                    onChange?.invoke()
+                }
+            }
+        }
+    }
+
+    /** la foto ampliada, con más resolución */
+    fun loadBig(ctx: Context, p: Photo) {
+        if (bigId == p.id && bigBmp != null) return
+        val app = ctx.applicationContext
+        exec.execute {
+            val b = thumb(app, p, 1600)
+            main.post {
+                if (b != null) {
+                    bigBmp = b
+                    bigId = p.id
+                    onChange?.invoke()
+                }
+            }
+        }
+    }
+
+    // ================================================================ Contactos favoritos
+    class Contact(val name: String, val uri: android.net.Uri, val photo: Bitmap?, val number: String?)
+
+    var contacts: List<Contact> = emptyList()
+        private set
+    var contactsLoaded = false
+        private set
+    private var contactsT = 0L
+
+    fun contactsOk(ctx: Context): Boolean = has(ctx, Manifest.permission.READ_CONTACTS)
+
+    fun refreshContacts(ctx: Context, force: Boolean = false) {
+        if (!contactsOk(ctx)) {
+            contacts = emptyList()
+            return
+        }
+        val now = System.currentTimeMillis()
+        if (!force && now - contactsT < 10 * 60_000L) return
+        contactsT = now
+        val app = ctx.applicationContext
+        exec.execute {
+            val out = ArrayList<Contact>()
+            try {
+                val cr = app.contentResolver
+                val proj = arrayOf(android.provider.ContactsContract.Contacts._ID, android.provider.ContactsContract.Contacts.DISPLAY_NAME_PRIMARY,
+                    android.provider.ContactsContract.Contacts.LOOKUP_KEY, android.provider.ContactsContract.Contacts.HAS_PHONE_NUMBER)
+                cr.query(android.provider.ContactsContract.Contacts.CONTENT_URI, proj, android.provider.ContactsContract.Contacts.STARRED + "=1", null,
+                    android.provider.ContactsContract.Contacts.DISPLAY_NAME_PRIMARY + " COLLATE NOCASE")?.use { c ->
+                    while (c.moveToNext() && out.size < 12) {
+                        val id = c.getLong(0)
+                        val name = c.getString(1) ?: continue
+                        val uri = android.provider.ContactsContract.Contacts.getLookupUri(id, c.getString(2) ?: "")
+                        val photo = try {
+                            android.provider.ContactsContract.Contacts.openContactPhotoInputStream(cr,
+                                ContentUris.withAppendedId(android.provider.ContactsContract.Contacts.CONTENT_URI, id), false)
+                                ?.use { android.graphics.BitmapFactory.decodeStream(it) }
+                        } catch (t: Throwable) {
+                            null
+                        }
+                        var number: String? = null
+                        if (c.getInt(3) > 0) {
+                            cr.query(android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                                arrayOf(android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER),
+                                android.provider.ContactsContract.CommonDataKinds.Phone.CONTACT_ID + "=?", arrayOf(id.toString()),
+                                android.provider.ContactsContract.CommonDataKinds.Phone.IS_SUPER_PRIMARY + " DESC")?.use { pc ->
+                                if (pc.moveToFirst()) number = pc.getString(0)
+                            }
+                        }
+                        out.add(Contact(name, uri ?: ContentUris.withAppendedId(android.provider.ContactsContract.Contacts.CONTENT_URI, id), photo, number))
+                    }
+                }
+            } catch (t: Throwable) {
+            }
+            main.post {
+                contacts = out
+                contactsLoaded = true
+                onChange?.invoke()
+            }
+        }
+    }
+
+    // ================================================================ Interruptores (linterna, Wi-Fi, sonido)
+    var torchOn = false
+        private set
+    private var torchId: String? = null
+    private var torchCb: android.hardware.camera2.CameraManager.TorchCallback? = null
+
+    private fun torchCam(cm: android.hardware.camera2.CameraManager): String? {
+        torchId?.let { return it }
+        try {
+            for (id in cm.cameraIdList) {
+                val ch = cm.getCameraCharacteristics(id)
+                if (ch.get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true &&
+                    ch.get(android.hardware.camera2.CameraCharacteristics.LENS_FACING) == android.hardware.camera2.CameraCharacteristics.LENS_FACING_BACK) {
+                    torchId = id
+                    return id
+                }
+            }
+        } catch (t: Throwable) {
+        }
+        return null
+    }
+
+    fun startTorchWatch(ctx: Context) {
+        if (torchCb != null) return
+        val cm = ctx.getSystemService(android.hardware.camera2.CameraManager::class.java) ?: return
+        val cb = object : android.hardware.camera2.CameraManager.TorchCallback() {
+            override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
+                if (cameraId == torchCam(cm)) {
+                    torchOn = enabled
+                    onChange?.invoke()
+                }
+            }
+        }
+        try {
+            cm.registerTorchCallback(cb, main)
+            torchCb = cb
+        } catch (t: Throwable) {
+        }
+    }
+
+    fun stopTorchWatch(ctx: Context) {
+        val cb = torchCb ?: return
+        torchCb = null
+        try {
+            ctx.getSystemService(android.hardware.camera2.CameraManager::class.java)?.unregisterTorchCallback(cb)
+        } catch (t: Throwable) {
+        }
+    }
+
+    /** false si este móvil no tiene linterna */
+    fun toggleTorch(ctx: Context): Boolean {
+        val cm = ctx.getSystemService(android.hardware.camera2.CameraManager::class.java) ?: return false
+        val id = torchCam(cm) ?: return false
+        return try {
+            cm.setTorchMode(id, !torchOn)
+            torchOn = !torchOn
+            true
+        } catch (t: Throwable) {
+            false
+        }
+    }
+
+    fun wifiOn(ctx: Context): Boolean = try {
+        @Suppress("DEPRECATION")
+        (ctx.applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)?.isWifiEnabled == true)
+    } catch (t: Throwable) {
+        false
+    }
+
+    /** true = suena, false = vibrar o silencio */
+    fun ringerNormal(ctx: Context): Boolean = try {
+        ctx.getSystemService(AudioManager::class.java)?.ringerMode == AudioManager.RINGER_MODE_NORMAL
+    } catch (t: Throwable) {
+        true
+    }
+
+    /** sonido ↔ vibrar (el silencio total pediría el permiso de No molestar) */
+    fun toggleRinger(ctx: Context): Boolean = try {
+        val am = ctx.getSystemService(AudioManager::class.java)
+        if (am == null) false else {
+            am.ringerMode = if (am.ringerMode == AudioManager.RINGER_MODE_NORMAL) AudioManager.RINGER_MODE_VIBRATE else AudioManager.RINGER_MODE_NORMAL
+            true
+        }
+    } catch (t: Throwable) {
+        false
+    }
+
+    // ================================================================ Tiempo de pantalla (hoy)
+    class Usage(val pkg: String, val ms: Long)
+
+    var usageTotal = 0L
+        private set
+    var usageTop: List<Usage> = emptyList()
+        private set
+    var usageLoaded = false
+        private set
+    private var usageT = 0L
+
+    fun usageOk(ctx: Context): Boolean = Recents.hasUsageAccess(ctx)
+
+    fun refreshUsage(ctx: Context, force: Boolean = false) {
+        if (!usageOk(ctx)) return
+        val now = System.currentTimeMillis()
+        if (!force && now - usageT < 60_000L) return
+        usageT = now
+        val app = ctx.applicationContext
+        exec.execute {
+            val tot = HashMap<String, Long>()
+            try {
+                val usm = app.getSystemService(android.app.usage.UsageStatsManager::class.java)
+                val c = Calendar.getInstance()
+                c.timeInMillis = now
+                c.set(Calendar.HOUR_OF_DAY, 0)
+                c.set(Calendar.MINUTE, 0)
+                c.set(Calendar.SECOND, 0)
+                c.set(Calendar.MILLISECOND, 0)
+                val ev = usm?.queryEvents(c.timeInMillis, now)
+                val e = android.app.usage.UsageEvents.Event()
+                val fg = HashMap<String, Long>()
+                if (ev != null) while (ev.hasNextEvent()) {
+                    ev.getNextEvent(e)
+                    when (e.eventType) {
+                        android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED -> fg[e.packageName] = e.timeStamp
+                        android.app.usage.UsageEvents.Event.ACTIVITY_PAUSED -> {
+                            val st = fg.remove(e.packageName)
+                            if (st != null) tot[e.packageName] = (tot[e.packageName] ?: 0L) + (e.timeStamp - st)
+                        }
+                    }
+                }
+                // lo que sigue delante cuenta hasta ahora
+                for ((pk, st) in fg) tot[pk] = (tot[pk] ?: 0L) + (now - st)
+            } catch (t: Throwable) {
+            }
+            tot.remove(app.packageName)
+            tot.remove("com.android.systemui")
+            val list = tot.entries.filter { it.value > 30_000L }.sortedByDescending { it.value }.map { Usage(it.key, it.value) }
+            main.post {
+                usageTotal = list.sumOf { it.ms }
+                usageTop = list.take(5)
+                usageLoaded = true
+                onChange?.invoke()
+            }
+        }
+    }
+
+    // ================================================================ Cuenta atrás
+    var cdName = "Navidad"
+        private set
+    var cdYear = 0
+        private set
+    var cdMonth = 11
+        private set
+    var cdDay = 25
+        private set
+    var cdYearly = true
+        private set
+
+    /** medianoche del día elegido (si se repite cada año, la próxima vez que llega; hoy cuenta) */
+    fun cdTarget(now: Long): Long {
+        val c = Calendar.getInstance()
+        c.timeInMillis = now
+        val ty = c.get(Calendar.YEAR)
+        c.set(Calendar.HOUR_OF_DAY, 0)
+        c.set(Calendar.MINUTE, 0)
+        c.set(Calendar.SECOND, 0)
+        c.set(Calendar.MILLISECOND, 0)
+        val today = c.timeInMillis
+        c.set(if (cdYearly) ty else cdYear, cdMonth, cdDay)
+        if (cdYearly && c.timeInMillis < today) c.add(Calendar.YEAR, 1)
+        return c.timeInMillis
+    }
+
+    fun setCountdown(name: String, y: Int, m: Int, d: Int, yearly: Boolean) {
+        cdName = name
+        cdYear = y
+        cdMonth = m
+        cdDay = d
+        cdYearly = yearly
+        sp?.edit()?.putString("cd.name", name)?.putInt("cd.y", y)?.putInt("cd.m", m)?.putInt("cd.d", d)?.putBoolean("cd.yearly", yearly)?.apply()
+    }
+
+    // ================================================================ Hábitos (una racha por hábito)
+    val habits = ArrayList<String>()
+    private val habitDays = ArrayList<HashSet<Int>>()
+
+    fun dayKeyOf(c: Calendar): Int = c.get(Calendar.YEAR) * 10000 + (c.get(Calendar.MONTH) + 1) * 100 + c.get(Calendar.DAY_OF_MONTH)
+
+    fun habitDone(i: Int, dayKey: Int): Boolean = habitDays.getOrNull(i)?.contains(dayKey) == true
+
+    fun habitToggle(i: Int) {
+        val set = habitDays.getOrNull(i) ?: return
+        val k = dayKey()
+        if (!set.remove(k)) set.add(k)
+        saveHabits()
+    }
+
+    /** días seguidos hasta hoy (o hasta ayer, si hoy aún no se ha marcado) */
+    fun streak(i: Int): Int {
+        val set = habitDays.getOrNull(i) ?: return 0
+        val c = Calendar.getInstance()
+        if (!set.contains(dayKeyOf(c))) c.add(Calendar.DAY_OF_MONTH, -1)
+        var n = 0
+        while (set.contains(dayKeyOf(c)) && n < 3660) {
+            n++
+            c.add(Calendar.DAY_OF_MONTH, -1)
+        }
+        return n
+    }
+
+    fun setHabits(names: List<String>) {
+        habits.clear()
+        habits.addAll(names)
+        while (habitDays.size < habits.size) habitDays.add(HashSet())
+        while (habitDays.size > habits.size) habitDays.removeAt(habitDays.size - 1)
+        saveHabits()
+    }
+
+    private fun saveHabits() {
+        val e = sp?.edit() ?: return
+        e.putString("habits", habits.joinToString("\n"))
+        // solo se guardan los últimos 400 días
+        val c = Calendar.getInstance()
+        c.add(Calendar.DAY_OF_MONTH, -400)
+        val old = dayKeyOf(c)
+        for ((i, set) in habitDays.withIndex()) {
+            set.removeAll { it < old }
+            e.putString("habit.$i", set.joinToString(","))
+        }
+        e.apply()
+    }
+
+    // ================================================================ Calculadora (no se guarda)
+    var calcText = "0"
+        private set
+    var calcExpr = ""
+        private set
+    private var calcAcc = 0.0
+    private var calcOp = ' '
+    private var calcFresh = true
+
+    val CALC_KEYS = arrayOf("C", "⌫", "%", "÷", "7", "8", "9", "×", "4", "5", "6", "−", "1", "2", "3", "+", "±", "0", ",", "=")
+
+    private fun calcVal(): Double = calcText.replace(".", "").replace(',', '.').toDoubleOrNull() ?: 0.0
+
+    private fun calcFmt(v: Double): String {
+        if (v.isNaN() || v.isInfinite()) return "Error"
+        val nf = java.text.NumberFormat.getNumberInstance(Locale("es", "ES"))
+        nf.maximumFractionDigits = 8
+        nf.isGroupingUsed = kotlin.math.abs(v) >= 10000
+        return nf.format(v)
+    }
+
+    private fun calcApply(a: Double, op: Char, b: Double): Double = when (op) {
+        '+' -> a + b
+        '−' -> a - b
+        '×' -> a * b
+        '÷' -> if (b == 0.0) Double.NaN else a / b
+        else -> b
+    }
+
+    fun calcKey(i: Int) {
+        val k = CALC_KEYS.getOrNull(i) ?: return
+        when (k) {
+            "C" -> {
+                calcText = "0"
+                calcExpr = ""
+                calcAcc = 0.0
+                calcOp = ' '
+                calcFresh = true
+            }
+            "⌫" -> {
+                if (!calcFresh && calcText.length > 1) calcText = calcText.dropLast(1)
+                else {
+                    calcText = "0"
+                    calcFresh = true
+                }
+            }
+            "%" -> {
+                calcText = calcFmt(calcVal() / 100.0)
+                calcFresh = true
+            }
+            "±" -> calcText = calcFmt(-calcVal())
+            "," -> {
+                if (calcFresh) {
+                    calcText = "0,"
+                    calcFresh = false
+                } else if (!calcText.contains(',')) calcText += ","
+            }
+            "÷", "×", "−", "+" -> {
+                val v = calcVal()
+                calcAcc = if (calcOp != ' ' && !calcFresh) calcApply(calcAcc, calcOp, v) else if (calcOp == ' ') v else calcAcc
+                calcOp = k[0]
+                calcText = calcFmt(calcAcc)
+                calcExpr = calcText + " " + k
+                calcFresh = true
+            }
+            "=" -> {
+                if (calcOp != ' ') {
+                    val v = calcVal()
+                    calcExpr = calcExpr + " " + calcText + " ="
+                    calcAcc = calcApply(calcAcc, calcOp, v)
+                    calcText = calcFmt(calcAcc)
+                    calcOp = ' '
+                    calcFresh = true
+                }
+            }
+            else -> {
+                if (calcFresh || calcText == "0" || calcText == "Error") calcText = k
+                else if (calcText.count { it.isDigit() } < 15) calcText += k
+                calcFresh = false
+            }
+        }
+    }
+
+    // ================================================================ Divisas (ExchangeRate-API, gratis y sin clave)
+    val CURRENCIES = arrayOf(
+        "USD" to "Dólar estadounidense", "EUR" to "Euro", "GBP" to "Libra esterlina", "JPY" to "Yen japonés",
+        "CNY" to "Yuan chino", "MXN" to "Peso mexicano", "CLP" to "Peso chileno", "ARS" to "Peso argentino",
+        "COP" to "Peso colombiano", "PEN" to "Sol peruano", "BRL" to "Real brasileño", "UYU" to "Peso uruguayo",
+        "BOB" to "Boliviano", "PYG" to "Guaraní", "VES" to "Bolívar", "CAD" to "Dólar canadiense",
+        "CHF" to "Franco suizo", "AUD" to "Dólar australiano"
+    )
+    var fxRates: Map<String, Double> = emptyMap()
+        private set
+    var fxTime = 0L
+        private set
+    var fxState = 0
+        private set
+    val fxShow = ArrayList<String>()
+    private var fxBusy = false
+    private var fxLoaded = false
+
+    fun localCurrency(): String = try {
+        java.util.Currency.getInstance(Locale.getDefault()).currencyCode
+    } catch (t: Throwable) {
+        "USD"
+    }
+
+    fun setFxShow(list: List<String>) {
+        fxShow.clear()
+        fxShow.addAll(list)
+        sp?.edit()?.putString("fx.show", list.joinToString(","))?.apply()
+    }
+
+    /** cuánto vale 1 [code] en [local] */
+    fun fxValue(code: String, local: String): Double? {
+        val a = fxRates[local] ?: return null
+        val b = fxRates[code] ?: return null
+        return if (b == 0.0) null else a / b
+    }
+
+    private fun parseFx(txt: String): Boolean {
+        val o = JSONObject(txt)
+        val r = o.optJSONObject("rates") ?: return false
+        val m = HashMap<String, Double>()
+        for (k in r.keys()) m[k] = r.optDouble(k, 0.0)
+        if (m.isEmpty()) return false
+        fxRates = m
+        fxTime = o.optLong("time_last_update_unix", System.currentTimeMillis() / 1000L) * 1000L
+        return true
+    }
+
+    fun refreshFx(ctx: Context, force: Boolean = false) {
+        val p = Box.prefs(ctx)
+        if (!fxLoaded) {
+            fxLoaded = true
+            p.getString("fx.json", null)?.let { t ->
+                try {
+                    if (parseFx(t)) fxState = 2
+                } catch (e: Throwable) {
+                }
+            }
+        }
+        val now = System.currentTimeMillis()
+        if (fxBusy || (!force && fxState == 2 && now - p.getLong("fx.t", 0L) < 6 * 3_600_000L)) return
+        fxBusy = true
+        if (fxState != 2) fxState = 1
+        exec.execute {
+            val ok = try {
+                val t = httpGet("https://open.er-api.com/v6/latest/USD")
+                val good = JSONObject(t).optString("result") == "success"
+                if (good) main.post {
+                    try {
+                        if (parseFx(t)) {
+                            fxState = 2
+                            p.edit().putString("fx.json", t).putLong("fx.t", System.currentTimeMillis()).apply()
+                        }
+                    } catch (e: Throwable) {
+                    }
+                }
+                good
+            } catch (e: Throwable) {
+                false
+            }
+            main.post {
+                fxBusy = false
+                if (!ok && fxState != 2) fxState = 3
+                onChange?.invoke()
+            }
+        }
+    }
+
+    // ================================================================ Noticias (titulares de Google Noticias)
+    class News(val title: String, val source: String, val link: String, val time: Long)
+
+    var news: List<News> = emptyList()
+        private set
+    var newsState = 0
+        private set
+    private var newsT = 0L
+    private var newsBusy = false
+
+    fun refreshNews(ctx: Context, force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (newsBusy || (!force && newsState == 2 && now - newsT < 30 * 60_000L)) return
+        newsBusy = true
+        if (newsState != 2) newsState = 1
+        exec.execute {
+            val out = ArrayList<News>()
+            try {
+                val loc = Locale.getDefault()
+                val country = loc.country.ifEmpty { "US" }
+                val lang = loc.language.ifEmpty { "es" }
+                val hl = if (lang == "es" && country != "ES") "es-419" else lang
+                val txt = httpGet("https://news.google.com/rss?hl=$hl&gl=$country&ceid=$country:$hl")
+                val xp = android.util.Xml.newPullParser()
+                xp.setInput(java.io.StringReader(txt))
+                var inItem = false
+                var tag = ""
+                var title = ""
+                var link = ""
+                var src = ""
+                var date = ""
+                val fmt = java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", Locale.US)
+                var ev = xp.eventType
+                while (ev != org.xmlpull.v1.XmlPullParser.END_DOCUMENT && out.size < 25) {
+                    when (ev) {
+                        org.xmlpull.v1.XmlPullParser.START_TAG -> {
+                            tag = xp.name
+                            if (tag == "item") {
+                                inItem = true
+                                title = ""; link = ""; src = ""; date = ""
+                            }
+                        }
+                        org.xmlpull.v1.XmlPullParser.TEXT -> if (inItem) {
+                            val t = xp.text ?: ""
+                            when (tag) {
+                                "title" -> title += t
+                                "link" -> link += t
+                                "source" -> src += t
+                                "pubDate" -> date += t
+                            }
+                        }
+                        org.xmlpull.v1.XmlPullParser.END_TAG -> {
+                            if (xp.name == "item") {
+                                inItem = false
+                                var tt = title.trim()
+                                val s = src.trim()
+                                if (s.isNotEmpty() && tt.endsWith(" - $s")) tt = tt.removeSuffix(" - $s")
+                                val time = try {
+                                    fmt.parse(date.trim())?.time ?: 0L
+                                } catch (e: Throwable) {
+                                    0L
+                                }
+                                if (tt.isNotEmpty() && link.isNotBlank()) out.add(News(tt, s, link.trim(), time))
+                            }
+                            tag = ""
+                        }
+                    }
+                    ev = xp.next()
+                }
+            } catch (t: Throwable) {
+            }
+            main.post {
+                newsBusy = false
+                if (out.isNotEmpty()) {
+                    news = out
+                    newsState = 2
+                    newsT = System.currentTimeMillis()
+                } else if (newsState != 2) newsState = 3
+                onChange?.invoke()
+            }
+        }
+    }
+
+    // ---- lo nuevo que se guarda (cuenta atrás, hábitos y divisas)
+    private fun loadExtra(p: SharedPreferences) {
+        cdName = p.getString("cd.name", "Navidad") ?: "Navidad"
+        cdYear = p.getInt("cd.y", 0)
+        cdMonth = p.getInt("cd.m", 11)
+        cdDay = p.getInt("cd.d", 25)
+        cdYearly = p.getBoolean("cd.yearly", true)
+        habits.clear()
+        habitDays.clear()
+        val hs = p.getString("habits", null)
+        if (hs == null) habits.addAll(listOf("Leer", "Ejercicio", "Meditar")) else habits.addAll(hs.split('\n').filter { it.isNotBlank() })
+        for (i in habits.indices) {
+            val set = HashSet<Int>()
+            p.getString("habit.$i", "")?.split(',')?.forEach { s -> s.toIntOrNull()?.let { set.add(it) } }
+            habitDays.add(set)
+        }
+        fxShow.clear()
+        val fs = p.getString("fx.show", null)
+        val local = localCurrency()
+        if (fs == null) fxShow.addAll(listOf("USD", "EUR", "BRL").filter { it != local }.take(2))
+        else fxShow.addAll(fs.split(',').filter { it.isNotBlank() })
     }
 }
 

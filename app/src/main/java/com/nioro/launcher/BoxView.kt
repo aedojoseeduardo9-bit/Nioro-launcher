@@ -34,8 +34,8 @@ import kotlin.math.min
  * Mantener pulsado = modo edición (mover, cambiar tamaño, añadir o quitar widgets y páginas).
  * Pantalla de noche, atenuado sin tocar y protección OLED como en PhoneBox.
  */
-class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
-    var pages: ArrayList<Box.Page> = Box.loadPages(act)
+class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
+    var pages: ArrayList<Box.Page> = Box.loadPages(act.act)
         private set
     private val wd = BoxWidgets(this)
     private val ticker = Ticker { frame() }
@@ -223,6 +223,8 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
         BoxData.refreshCalendar(ctx, true)
         BoxData.startMedia(ctx)
         BoxData.rebuildNotis()
+        refreshExtra(true)
+        if (anyHas("toggles")) BoxData.startTorchWatch(ctx)
         lastTouch = SystemClock.uptimeMillis()
         lastMinute = -1
         onTick()
@@ -236,6 +238,9 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
         active = false
         BoxData.onChange = null
         BoxData.stopMedia()
+        BoxData.stopTorchWatch(context)
+        photoOpen = false
+        photoP.snap(0f)
         removeCallbacks(tick)
         removeCallbacks(fast)
         removeCallbacks(longPress)
@@ -281,6 +286,9 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
         val ctx = context
         if (tickN % 2 == 0) BoxData.sample(ctx)
         refreshPerms()
+        if (tickN % 30 == 1) refreshExtra(false)
+        if (BoxData.photos.size > 1 && !photoOpen && pageHas("photos") &&
+            now - BoxData.photoChanged > S.i(S.BX_PHOTO_SECS) * 1000L) BoxData.nextPhoto(ctx)
         if (tickN % 30 == 1) {
             BoxData.refreshAlarm(ctx)
             BoxData.refreshWeather(ctx)
@@ -307,7 +315,7 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
         // pantalla de noche (por luz o por horario)
         if (darkSince > 0L && t - darkSince > 15_000L) dark = true
         if (brightSince > 0L && t - brightSince > 4_000L) dark = false
-        val wantNight = when (S.i(S.BX_NIGHT)) {
+        val wantNight = if (act.homeMode) false else when (S.i(S.BX_NIGHT)) {
             1 -> dark
             2 -> inSchedule()
             else -> false
@@ -320,7 +328,7 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
         }
         // atenuar si nadie lo toca
         val dimMin = S.i(S.BX_DIM)
-        if (!dimmed && !nightOn && dimMin > 0 && !editing && sheet == 0 && t - lastTouch > dimMin * 60_000L) {
+        if (!act.homeMode && !dimmed && !nightOn && dimMin > 0 && !editing && sheet == 0 && t - lastTouch > dimMin * 60_000L) {
             dimmed = true
             dimP.to(1f)
             ticker.kick()
@@ -330,7 +338,7 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
         val hb = S.i(S.BX_HOMEBACK)
         if (hb > 0 && cur != 0 && !editing && sheet == 0 && t - lastTouch > hb * 60_000L) goPage(0)
         // protección OLED: unos píxeles cada 2 minutos
-        if (S.b(S.BX_SHIFT)) {
+        if (S.b(S.BX_SHIFT) && !act.homeMode) {
             val k = ((now / 120_000L) % (SHIFT.size / 2)).toInt()
             shiftX = dp(SHIFT[k * 2])
             shiftY = dp(SHIFT[k * 2 + 1])
@@ -349,6 +357,17 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
     var calOk = false
         private set
 
+    var photosOk = false
+        private set
+    var contactsOk = false
+        private set
+    var usageOk = false
+        private set
+    var wifiOn = false
+        private set
+    var ringerNormal = true
+        private set
+
     private fun refreshPerms() {
         val ctx = context
         val n = BoxData.notiOk(ctx)
@@ -358,6 +377,34 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
         }
         notiOk = n
         calOk = BoxData.calOk(ctx)
+        val ph = BoxData.photosOk(ctx)
+        if (ph && !photosOk && active) BoxData.refreshPhotos(ctx, true)
+        photosOk = ph
+        val co = BoxData.contactsOk(ctx)
+        if (co && !contactsOk && active) BoxData.refreshContacts(ctx, true)
+        contactsOk = co
+        val us = if (anyHas("screentime")) BoxData.usageOk(ctx) else usageOk
+        if (us && !usageOk && active) BoxData.refreshUsage(ctx, true)
+        usageOk = us
+        if (anyHas("toggles")) {
+            wifiOn = BoxData.wifiOn(ctx)
+            ringerNormal = BoxData.ringerNormal(ctx)
+        }
+    }
+
+    /** ¿algún widget de este tipo en alguna página? (para no pedir datos que nadie muestra) */
+    private fun anyHas(t: String): Boolean {
+        for (p in pages) for (it in p.items) if (it.type == t) return true
+        return false
+    }
+
+    private fun refreshExtra(force: Boolean) {
+        val ctx = context
+        if (anyHas("photos")) BoxData.refreshPhotos(ctx, force)
+        if (anyHas("contacts")) BoxData.refreshContacts(ctx, force)
+        if (anyHas("screentime")) BoxData.refreshUsage(ctx, force)
+        if (anyHas("currency")) BoxData.refreshFx(ctx)
+        if (anyHas("news")) BoxData.refreshNews(ctx)
     }
 
     private fun inSchedule(): Boolean {
@@ -477,6 +524,19 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
         cutR = side
         cutT = vert
         cutB = vert
+        if (act.homeMode) {
+            // como pantalla de inicio se ven la barra de estado y la de navegación
+            val (top, bottom) = Compat.bars(insets)
+            cutT = max(cutT, top)
+            cutB = max(cutB, bottom)
+            // girado (para editar), la barra de navegación puede quedar a un lado
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                val sb = insets.getInsets(WindowInsets.Type.systemBars())
+                val sides = max(sb.left, sb.right)
+                cutL = max(cutL, sides)
+                cutR = max(cutR, sides)
+            }
+        }
         layoutGrid()
         invalidate()
         return insets
@@ -655,6 +715,7 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
             c.drawRect(0f, 0f, W, height.toFloat(), fill)
         }
         if (sheet != 0) drawSheet(c)
+        if (photoP.value > 0.005f || photoOpen) drawPhoto(c)
     }
 
     private fun drawPage(c: Canvas, p: Box.Page, current: Boolean) {
@@ -834,7 +895,7 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
         val top = sheetR.top + p + tsz * 1.9f
         if (sheet == 1) {
             var sz = dp(13f)
-            for (i in 0 until 5) {
+            for (i in 0 until 8) {
                 if (palette(c, top, p, sz, false) <= sheetR.bottom - p * 0.5f) break
                 sz *= 0.88f
             }
@@ -1033,6 +1094,10 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
 
     /** botón Atrás: cierra la hoja o sale del modo edición; false = cerrar el panel */
     fun back(): Boolean {
+        if (photoOpen) {
+            closePhoto()
+            return true
+        }
         if (sheet != 0) {
             closeSheet()
             return true
@@ -1098,7 +1163,7 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
         invalidate()
     }
 
-    private val sm: SensorManager? = act.getSystemService(SensorManager::class.java)
+    private val sm: SensorManager? = act.act.getSystemService(SensorManager::class.java)
     private var lightOn = false
     private var proxOn = false
     private var dark = false
@@ -1171,7 +1236,7 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
     private var pressCode = 0
     private var pressArg = 0
     private var vt: VelocityTracker? = null
-    private val slop = ViewConfiguration.get(act).scaledTouchSlop.toFloat()
+    private val slop = ViewConfiguration.get(act.act).scaledTouchSlop.toFloat()
     private val longPress = Runnable {
         if (!moved && !paging && !editing && sheet == 0) {
             pressIdx = -1
@@ -1211,6 +1276,12 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
                 paging = false
                 vt?.recycle()
                 vt = VelocityTracker.obtain().also { it.addMovement(e) }
+                if (photoOpen) return true
+                // mientras la foto vuelve a su tarjeta todavía se ve: el toque no atraviesa a los widgets de debajo
+                if (photoP.value > 0.25f) {
+                    swallow = true
+                    return true
+                }
                 if (sheet != 0) return true
                 if (editing) {
                     editDown(x, y)
@@ -1239,8 +1310,9 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
                         invalidate()
                     }
                     editPress = -1
-                    if (sheet == 0 && dragItem == null && abs(dx) > abs(dy)) paging = true
+                    if (sheet == 0 && !photoOpen && dragItem == null && abs(dx) > abs(dy) && (S.b(S.BX_SWIPE) || editing)) paging = true
                 }
+                if (photoOpen) return true
                 if (sheet != 0) return true
                 if (editing && dragItem != null) {
                     editMove(x, y)
@@ -1266,6 +1338,10 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
                 val vx = vt?.xVelocity ?: 0f
                 vt?.recycle()
                 vt = null
+                if (photoOpen) {
+                    if (!moved) photoTap(x, y)
+                    return true
+                }
                 if (sheet != 0) {
                     if (!moved) sheetTap(x, y)
                     return true
@@ -1286,7 +1362,9 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
                 }
                 if (!moved) {
                     if (editing) editTap(x, y)
-                    else if (pressIdx >= 0) {
+                    else if (y > area.bottom && dotTap(x)) {
+                        // tocar los puntos cambia de página (con el panel quieto es la forma de hacerlo)
+                    } else if (pressIdx >= 0) {
                         val code = pressCode
                         val arg = pressArg
                         pressIdx = -1
@@ -1504,9 +1582,139 @@ class BoxView(private val act: BoxActivity) : View(act), SensorEventListener {
             BoxWidgets.A_BATTERY -> act.start(Intent(Intent.ACTION_POWER_USAGE_SUMMARY))
             BoxWidgets.A_STORAGE -> act.start(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))
             BoxWidgets.A_NET -> act.start(Intent(Settings.ACTION_WIRELESS_SETTINGS))
+            BoxWidgets.A_PHOTO -> openPhoto(pressRect)
+            BoxWidgets.A_PERM_PHOTOS -> act.askPerm(act.photosPerm())
+            BoxWidgets.A_CONTACT -> BoxData.contacts.getOrNull(arg)?.let { act.openContact(it) }
+            BoxWidgets.A_PERM_CONTACTS -> act.askPerm(Manifest.permission.READ_CONTACTS)
+            BoxWidgets.A_SEARCH -> act.search()
+            BoxWidgets.A_VOICE -> act.voiceSearch()
+            BoxWidgets.A_TOGGLE -> when (arg) {
+                0 -> if (!BoxData.toggleTorch(ctx)) act.toast("Este móvil no tiene linterna")
+                1 -> act.panel(0)
+                2 -> act.panel(1)
+                3 -> act.panel(2)
+                4 -> {
+                    if (!BoxData.toggleRinger(ctx)) act.toast("No se pudo cambiar el sonido")
+                    ringerNormal = BoxData.ringerNormal(ctx)
+                }
+                else -> act.panel(3)
+            }
+            BoxWidgets.A_PERM_USAGE -> act.askUsage()
+            BoxWidgets.A_USAGE_REFRESH -> BoxData.refreshUsage(ctx, true)
+            BoxWidgets.A_CD_EDIT -> act.editCountdown()
+            BoxWidgets.A_HABIT -> BoxData.habitToggle(arg)
+            BoxWidgets.A_HABITS_EDIT -> act.editHabits()
+            BoxWidgets.A_CALC -> BoxData.calcKey(arg)
+            BoxWidgets.A_FX_EDIT -> act.editCurrencies()
+            BoxWidgets.A_FX_REFRESH -> BoxData.refreshFx(ctx, true)
+            BoxWidgets.A_NEWS -> BoxData.news.getOrNull(arg)?.let { act.openUrl(it.link) }
+            BoxWidgets.A_NEWS_REFRESH -> BoxData.refreshNews(ctx, true)
+            BoxWidgets.A_ALL_APPS -> act.openAllApps()
         }
         kickFast()
         invalidate()
+    }
+
+    // ================================================================ Foto ampliada
+    private var photoOpen = false
+    private val photoP = ticker.add(SpringValue(0f)).also { it.tune(240f, 0.86f) }
+    private val photoFrom = RectF()
+    private val photoTo = RectF()
+    private val photoNow = RectF()
+    private val photoSrc = android.graphics.Rect()
+    private val photoPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val photoClip = android.graphics.Path()
+    private var photoShown: BoxData.Photo? = null
+
+    /** primer toque: la foto crece hasta llenar la pantalla */
+    private fun openPhoto(from: RectF) {
+        val p = BoxData.currentPhoto() ?: return
+        photoShown = p
+        photoFrom.set(from)
+        photoOpen = true
+        photoP.snap(0f)
+        photoP.to(1f)
+        ticker.kick()
+        BoxData.loadBig(context, p)
+        invalidate()
+    }
+
+    private fun closePhoto() {
+        photoOpen = false
+        photoP.to(0f)
+        ticker.kick()
+        invalidate()
+    }
+
+    /** segundo toque: sobre la foto la abre en la app de Fotos; fuera, la cierra */
+    private fun photoTap(x: Float, y: Float) {
+        val p = photoShown
+        if (p != null && photoTo.contains(x, y)) {
+            Hx.fire(this, S.HE_OPEN)
+            act.openPhoto(p.uri)
+        }
+        closePhoto()
+    }
+
+    private fun drawPhoto(c: Canvas) {
+        val a = photoP.value.coerceIn(0f, 1.05f)
+        val p = photoShown ?: return
+        val b = (if (BoxData.bigId == p.id) BoxData.bigBmp else null) ?: (if (BoxData.photoBmpId == p.id) BoxData.photoBmp else null) ?: return
+        fill.color = ((0.88f * a.coerceIn(0f, 1f) * 255f).toInt() shl 24)
+        c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
+        // destino: la foto entera, lo más grande que quepa
+        val m = dp(18f)
+        val availW = width - cutL - cutR - m * 2f
+        val availH = height - cutT - cutB - m * 2f - dp(46f)
+        val s = min(availW / b.width, availH / b.height)
+        val w = b.width * s
+        val h = b.height * s
+        val cx = width / 2f
+        val cy = cutT + m + availH / 2f
+        photoTo.set(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f)
+        photoNow.set(lerp(photoFrom.left, photoTo.left, a), lerp(photoFrom.top, photoTo.top, a),
+            lerp(photoFrom.right, photoTo.right, a), lerp(photoFrom.bottom, photoTo.bottom, a))
+        // recorte centrado que pasa de la forma de la tarjeta a la foto entera
+        val sc = max(photoNow.width() / b.width, photoNow.height() / b.height)
+        val sw = photoNow.width() / sc
+        val sh = photoNow.height() / sc
+        photoSrc.set(((b.width - sw) / 2f).toInt(), ((b.height - sh) / 2f).toInt(), ((b.width + sw) / 2f).toInt(), ((b.height + sh) / 2f).toInt())
+        val rad = lerp(max(radius, dp(8f)), dp(14f), a.coerceIn(0f, 1f))
+        c.save()
+        photoClip.reset()
+        photoClip.addRoundRect(photoNow, rad, rad, android.graphics.Path.Direction.CW)
+        c.clipPath(photoClip)
+        c.drawBitmap(b, photoSrc, photoNow, photoPaint)
+        c.restore()
+        if (a > 0.6f) {
+            val ta = ((a - 0.6f) / 0.4f).coerceIn(0f, 1f)
+            val col = ((ta * 230f).toInt() shl 24) or 0x00FFFFFF
+            // corto para que quepa también en un móvil en vertical
+            wd.text(c, "Toca para abrir en Fotos · fuera para cerrar", cx, photoTo.bottom + dp(30f), dp(13.5f), col, 500, 1)
+        }
+    }
+
+    /** toque en la fila de puntos: va a esa página */
+    private fun dotTap(x: Float): Boolean {
+        val n = pages.size
+        if (n <= 1) return false
+        val g = dp(10f)
+        val total = (n - 1) * g + dp(12f)
+        val left = area.centerX() - total / 2f - dp(20f)
+        if (x < left || x > left + total + dp(40f)) return false
+        val i = (((x - left - dp(20f)) / (total.coerceAtLeast(1f))) * n).toInt().coerceIn(0, n - 1)
+        goPage(i)
+        return true
+    }
+
+    /** botón de Inicio con el panel como pantalla de inicio: cierra lo abierto o vuelve a la primera página */
+    fun homePressed(): Boolean {
+        if (back()) return true
+        if (cur != 0) {
+            goPage(0)
+            return true
+        }
+        return true
     }
 
     /** tras editar la nota, la lista o las apps */

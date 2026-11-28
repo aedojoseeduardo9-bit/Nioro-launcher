@@ -24,7 +24,7 @@ object Box {
     const val ROWS = 6
 
     // ---------------------------------------------------------------- Catálogo de widgets
-    val CATS = arrayOf("Hora", "Clima y cielo", "Teléfono", "Música y avisos", "Agenda", "Día a día", "Atajos")
+    val CATS = arrayOf("Hora", "Clima y cielo", "Teléfono", "Música y avisos", "Agenda", "Día a día", "Atajos", "Fotos y personas", "Internet")
 
     class Kind(
         val id: String, val name: String, val cat: Int,
@@ -66,7 +66,18 @@ object Box {
         Kind("note", "Nota", 5, 4, 3, 2, 2, 0xFFFDE68A.toInt()),
         Kind("quote", "Frase del día", 5, 4, 2, 3, 2, C_DAY),
         Kind("breathe", "Respirar", 5, 3, 3, 2, 2, 0xFF5EEAD4.toInt()),
-        Kind("apps", "Atajos de apps", 6, 6, 2, 2, 1, 0xFF94A3B8.toInt())
+        Kind("apps", "Atajos de apps", 6, 6, 2, 2, 1, 0xFF94A3B8.toInt()),
+        // los 10 de la segunda tanda: los widgets más populares de Android e iPhone
+        Kind("photos", "Fotos", 7, 4, 4, 2, 2, 0xFFF9A8D4.toInt()),
+        Kind("contacts", "Contactos favoritos", 7, 6, 2, 3, 2, 0xFF86EFAC.toInt()),
+        Kind("search", "Buscador", 6, 6, 1, 3, 1, 0xFF93C5FD.toInt()),
+        Kind("toggles", "Interruptores", 2, 6, 2, 3, 2, 0xFFFDE047.toInt()),
+        Kind("screentime", "Tiempo de pantalla", 2, 4, 3, 3, 2, 0xFFA78BFA.toInt()),
+        Kind("countdown", "Cuenta atrás", 4, 3, 3, 2, 2, 0xFFFB7185.toInt()),
+        Kind("habits", "Hábitos", 5, 4, 3, 3, 2, 0xFF34D399.toInt()),
+        Kind("calc", "Calculadora", 5, 3, 5, 3, 3, 0xFFFCD34D.toInt()),
+        Kind("currency", "Divisas", 8, 3, 3, 2, 2, 0xFF6EE7B7.toInt()),
+        Kind("news", "Noticias", 8, 6, 4, 3, 2, 0xFF93C5FD.toInt())
     )
 
     fun kind(id: String): Kind {
@@ -131,6 +142,14 @@ object Box {
             "apps 0 0 12 4;clock 0 4 6 2;weather 6 4 6 2"),
         Template("Avisos", "Notificaciones, reloj y música",
             "notis 0 0 6 6;clock 6 0 6 3;media 6 3 6 3"),
+        Template("Inicio del móvil", "Para usar Nioro Box como pantalla de inicio: reloj, fotos, buscador, apps y contactos",
+            "clock 0 0 6 2;photos 6 0 6 3;search 0 2 6 1;apps 0 3 6 3;contacts 6 3 6 3"),
+        Template("Recuerdos", "Fotos de un día como hoy, cuenta atrás, hábitos y contactos",
+            "photos 0 0 6 6;countdown 6 0 3 3;habits 9 0 3 3;contacts 6 3 6 3"),
+        Template("Herramientas", "Calculadora, interruptores, buscador, tiempo de pantalla y divisas",
+            "calc 0 0 3 6;toggles 3 0 9 2;search 3 2 9 1;screentime 3 3 5 3;currency 8 3 4 3"),
+        Template("Noticias", "Titulares, tiempo y divisas",
+            "news 0 0 7 6;weather 7 0 5 2;currency 7 2 5 4"),
         Template("En blanco", "Una página vacía para llenarla a tu gusto", "")
     )
 

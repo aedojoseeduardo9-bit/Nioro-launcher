@@ -171,6 +171,7 @@ class SettingsActivity : Activity() {
         super.onResume()
         heroStatus?.invoke()
         pbRefresh?.invoke()
+        for (r in mainRefresh) r()
     }
 
     /** repinta el estado de Nioro Box al volver (p. ej. tras dar un permiso) */
@@ -182,8 +183,8 @@ class SettingsActivity : Activity() {
      */
     private fun buildBox(): View = page("Nioro Box", "Tu móvil como panel de escritorio", false) { c ->
         val intro = text(
-            "Convierte el móvil en un panel para la mesa o la mesita de noche: reloj, tiempo, música, " +
-                "agenda, temporizadores, notas, atajos y más, en páginas que deslizas. " +
+            "Convierte el móvil en un panel para la mesa o la mesita de noche: reloj, tiempo, música, fotos, " +
+                "agenda, temporizadores, noticias, calculadora, atajos y más (39 widgets), en páginas que deslizas. " +
                 "Funciona solo con el móvil: sin programa en el ordenador ni otra app.",
             13.5f, 400, OneColors.SUB
         )
@@ -194,6 +195,20 @@ class SettingsActivity : Activity() {
         val k = card(c, dp(6f).toInt())
         button(k, "Abrir el panel", "Mantenlo pulsado para mover, cambiar el tamaño, añadir o quitar widgets y páginas", Glyphs.GRID) {
             Box.open(this)
+        }
+
+        sectionLabel(c, "Pantalla de inicio")
+        val kh = card(c)
+        toggle(kh, "Usar como pantalla de inicio", "Tu inicio pasa a ser el panel, estático: deslizar no te saca de él y la tecla Atrás no hace nada. " +
+            "Tus apps, en el widget de atajos («Todas»)", ScreenModes.mode() == ScreenModes.BOX) {
+            if (it) {
+                Box.prefs(this).edit().putInt("prevScreen", ScreenModes.mode()).apply()
+                S.set(S.H_SCREEN, ScreenModes.BOX.toFloat())
+                toast("Pulsa Inicio para verlo")
+            } else {
+                val prev = Box.prefs(this).getInt("prevScreen", ScreenModes.CLASSIC)
+                S.set(S.H_SCREEN, (if (prev == ScreenModes.BOX) ScreenModes.CLASSIC else prev).toFloat())
+            }
         }
 
         sectionLabel(c, "Modo Box")
@@ -213,6 +228,10 @@ class SettingsActivity : Activity() {
         var notiSub: TextView? = null
         var calSub: TextView? = null
         var locSub: TextView? = null
+        var photoSub: TextView? = null
+        var contSub: TextView? = null
+        var useSub: TextView? = null
+        val photoPerm = if (Build.VERSION.SDK_INT >= 33) android.Manifest.permission.READ_MEDIA_IMAGES else android.Manifest.permission.READ_EXTERNAL_STORAGE
         fun st(ok: Boolean, what: String) = if (ok) "Permitido · $what" else "Toca para permitirlo · $what"
         notiSub = button(k3, "Música y notificaciones", st(BoxData.notiOk(this), "ver qué suena y tus avisos"), Glyphs.INFO) {
             if (Build.VERSION.SDK_INT >= 30) tryStartAny(
@@ -229,10 +248,25 @@ class SettingsActivity : Activity() {
         locSub = button(k3, "Ubicación aproximada", st(BoxData.locOk(this), "el tiempo, el sol y las próximas horas"), Glyphs.WALLPAPER) {
             if (!BoxData.locOk(this)) requestPermissions(arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION), 43)
         }
+        divider(k3, dp(60f))
+        photoSub = button(k3, "Fotos", st(BoxData.photosOk(this), "fotos y recuerdos de un día como hoy"), Glyphs.WALLPAPER) {
+            if (!BoxData.photosOk(this)) requestPermissions(arrayOf(photoPerm), 44)
+        }
+        divider(k3, dp(60f))
+        contSub = button(k3, "Contactos", st(BoxData.contactsOk(this), "tus favoritos, a un toque"), Glyphs.INFO) {
+            if (!BoxData.contactsOk(this)) requestPermissions(arrayOf(android.Manifest.permission.READ_CONTACTS), 45)
+        }
+        divider(k3, dp(60f))
+        useSub = button(k3, "Datos de uso", st(BoxData.usageOk(this), "tiempo de pantalla de hoy"), Glyphs.CLOCK) {
+            tryStartAny(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:$packageName")), Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+        }
         pbRefresh = {
             notiSub?.text = st(BoxData.notiOk(this), "ver qué suena y tus avisos")
             calSub?.text = st(BoxData.calOk(this), "agenda y próximo evento")
             locSub?.text = st(BoxData.locOk(this), "el tiempo, el sol y las próximas horas")
+            photoSub?.text = st(BoxData.photosOk(this), "fotos y recuerdos de un día como hoy")
+            contSub?.text = st(BoxData.contactsOk(this), "tus favoritos, a un toque")
+            useSub?.text = st(BoxData.usageOk(this), "tiempo de pantalla de hoy")
         }
 
         sectionLabel(c, "Aspecto y pantalla")
@@ -242,7 +276,8 @@ class SettingsActivity : Activity() {
             "Tarjetas, fondo, color, orientación, noche, atenuado y protección OLED") { push(buildSection(bxSec)) }
 
         val credit = text("Idea y diseño inspirados en PhoneBox, de Ersin Koç (licencia MIT): github.com/ersinkoc/phonebox. " +
-            "Esta versión está hecha desde cero para Nioro. El tiempo viene de Open-Meteo (sin cuenta).", 12.5f, 400, OneColors.SUB)
+            "Esta versión está hecha desde cero para Nioro. El tiempo viene de Open-Meteo, las divisas de ExchangeRate-API y los " +
+            "titulares de Google Noticias (sin cuentas ni claves).", 12.5f, 400, OneColors.SUB)
         credit.setPadding(dp(20f).toInt(), dp(16f).toInt(), dp(20f).toInt(), 0)
         c.addView(credit)
     }
@@ -323,6 +358,7 @@ class SettingsActivity : Activity() {
             }.start()
         prev.animate().translationX(0f).alpha(1f).scaleX(1f).scaleY(1f).setDuration(380).setInterpolator(ease).start()
         heroStatus?.invoke()
+        if (pages.size == 1) for (r in mainRefresh) r()
     }
 
     // ---------------------------------------------------------------- Página con cabecera One UI
@@ -366,7 +402,8 @@ class SettingsActivity : Activity() {
             val ch = content.getChildAt(k)
             ch.alpha = 0f
             ch.translationY = dp(22f)
-            ch.animate().alpha(1f).translationY(0f).setStartDelay(70L + k * 35L).setDuration(420)
+            // tope de retraso: en menús largos lo de abajo no debe seguir invisible al desplazar rápido
+            ch.animate().alpha(1f).translationY(0f).setStartDelay(70L + min(k, 9) * 35L).setDuration(420)
                 .setInterpolator(ease).start()
         }
 
@@ -453,35 +490,46 @@ class SettingsActivity : Activity() {
         sectionLabel(c, "Personaliza en un toque")
         quickCard(c)
 
-        // Temas de color: tiñen todo el launcher
-        colorThemesCard(c)
-
-        // Categorías agrupadas como en los Ajustes de One UI, cada grupo con su título
-        val groups = arrayOf(
-            "Personalización" to intArrayOf(PAGE_HOME, PAGE_DOCK, PAGE_APPS, PAGE_LOOK),
-            "Movimiento" to intArrayOf(PAGE_MOTION, PAGE_GESTURES),
-            "Sistema" to intArrayOf(PAGE_RECENTS, PAGE_BATTERY),
-            "Información" to intArrayOf(PAGE_ABOUT)
-        )
-        for ((label, g) in groups) {
-            sectionLabel(c, label)
-            val cc = card(c, dp(6f).toInt())
-            for ((n, i) in g.withIndex()) {
-                if (n > 0) divider(cc, dp(72f))
-                categoryRow(cc, i) { push(buildCategory(i)) }
+        // Menús agrupados como en los Ajustes de One UI; cada fila enseña lo que tienes elegido ahora
+        mainRefresh.clear()
+        sectionLabel(c, "Pantalla de inicio")
+        val g1 = card(c, dp(6f).toInt())
+        categoryRow(g1, PAGE_HOME) { push(buildCategory(PAGE_HOME)) }
+        divider(g1, dp(72f))
+        categoryRow(g1, PAGE_DOCK) { push(buildCategory(PAGE_DOCK)) }
+        divider(g1, dp(72f))
+        categoryRow(g1, PAGE_APPS) { push(buildCategory(PAGE_APPS)) }
+        divider(g1, dp(72f))
+        // Nioro Box: el móvil como panel de escritorio (o como pantalla de inicio)
+        navRow(g1, Glyphs.GRID, 0xFF8B5CF6.toInt(), "Nioro Box", {
+            when {
+                ScreenModes.mode() == ScreenModes.BOX -> "Es tu pantalla de inicio · widgets y fotos"
+                S.b(S.BX_ON) -> "Panel de escritorio · se abre al cargar"
+                else -> "Tu móvil como panel de escritorio"
             }
-        }
+        }) { push(buildBox()) }
 
-        // Nioro Box: el móvil como panel de escritorio
-        sectionLabel(c, "Escritorio")
-        val pbk = card(c, dp(6f).toInt())
-        advRow(pbk, Glyphs.GRID, 0xFF8B5CF6.toInt(), "Nioro Box", "Tu móvil como panel de escritorio · " + (if (S.b(S.BX_ON)) "modo Box activado" else "ábrelo cuando quieras")) {
-            push(buildBox())
-        }
+        sectionLabel(c, "Aspecto y movimiento")
+        val g2 = card(c, dp(6f).toInt())
+        categoryRow(g2, PAGE_LOOK) { push(buildCategory(PAGE_LOOK)) }
+        divider(g2, dp(72f))
+        categoryRow(g2, PAGE_MOTION) { push(buildCategory(PAGE_MOTION)) }
+        divider(g2, dp(72f))
+        categoryRow(g2, PAGE_GESTURES) { push(buildCategory(PAGE_GESTURES)) }
 
-        // Actualizar desde GitHub, sin tienda
-        val up = card(c, dp(6f).toInt())
-        updateRow(up)
+        sectionLabel(c, "Sistema")
+        val g3 = card(c, dp(6f).toInt())
+        categoryRow(g3, PAGE_RECENTS) { push(buildCategory(PAGE_RECENTS)) }
+        divider(g3, dp(72f))
+        categoryRow(g3, PAGE_BATTERY) { push(buildCategory(PAGE_BATTERY)) }
+
+        // Actualizar desde GitHub (sin tienda) y Acerca de, juntos
+        sectionLabel(c, "Nioro Launcher")
+        val g4 = card(c, dp(6f).toInt())
+        updateRow(g4)
+        divider(g4, dp(72f))
+        categoryRow(g4, PAGE_ABOUT) { push(buildCategory(PAGE_ABOUT)) }
+
         val tip = text(
             "Mantén presionado el fondo del inicio para el modo edición · desliza hacia arriba para ver todas las apps",
             12.5f, 400, OneColors.SUB
@@ -489,6 +537,63 @@ class SettingsActivity : Activity() {
         tip.gravity = Gravity.CENTER
         tip.setPadding(dp(20f).toInt(), dp(20f).toInt(), dp(20f).toInt(), 0)
         c.addView(tip)
+    }
+
+    /** lo que tienes elegido en cada menú, para la portada (una línea) */
+    private fun catSummary(i: Int): String = try {
+        when (i) {
+            PAGE_HOME -> "Modo " + ScreenModes.NAMES[ScreenModes.mode()] + " · " + Prefs.columns + " columnas · reloj " +
+                CLOCK.getOrElse(Prefs.clockStyle) { CLOCK[0] }
+            PAGE_DOCK -> "Diseño " + DockDesigns.NAMES.getOrElse(S.i(S.K_DESIGN)) { DockDesigns.NAMES[0] } + " · " +
+                DOCK.getOrElse(Prefs.dockMode) { DOCK[0] }
+            PAGE_APPS -> DRAWER.getOrElse(Prefs.drawerStyle) { DRAWER[0] } + " · " + Prefs.drawerCols + " columnas"
+            PAGE_LOOK -> "Tema " + ColorThemes.THEMES[Prefs.colorTheme.coerceIn(0, ColorThemes.THEMES.size - 1)].name +
+                " · cristal " + Prefs.glass + " %"
+            PAGE_MOTION -> "Abrir: " + OPEN.getOrElse(Prefs.openAnim) { OPEN[0] } + " · volver: " + RETURN.getOrElse(Prefs.returnAnim) { RETURN[0] }
+            PAGE_RECENTS -> "Estilo " + RECENTS.getOrElse(Prefs.recentsAnim) { RECENTS[0] }
+            PAGE_BATTERY -> if (Prefs.saver) "Modo ahorro activado · 60 Hz" else "Hasta " + Screen.hz.toInt() + " Hz solo al moverse"
+            PAGE_ABOUT -> "Versión 1." + Updater.localVersion(this) + " · enviar errores"
+            else -> CAT_SUBS[i]
+        }
+    } catch (t: Throwable) {
+        CAT_SUBS[i]
+    }
+
+    /** subtítulos de la portada que se rehacen al volver a ella */
+    private val mainRefresh = ArrayList<() -> Unit>()
+
+    /** fila de menú con icono de color, título y un resumen que se actualiza al volver a la portada */
+    private fun navRow(parent: LinearLayout, glyph: Int, color: Int, title: String, summary: () -> String, run: () -> Unit) {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(dp(14f).toInt(), dp(10f).toInt(), dp(10f).toInt(), dp(10f).toInt())
+        row.background = ripple(dp(22f))
+        row.setOnClickListener {
+            Hx.fire(it, S.HE_SETTING)
+            run()
+        }
+        row.addView(CategoryIconView(this, glyph, color), LinearLayout.LayoutParams(dp(42f).toInt(), dp(42f).toInt()))
+        val texts = LinearLayout(this)
+        texts.orientation = LinearLayout.VERTICAL
+        texts.setPadding(dp(16f).toInt(), 0, dp(8f).toInt(), 0)
+        texts.addView(oneLine(text(title, 17f, 500)))
+        val sub = oneLine(text(summary(), 13.5f, 400, OneColors.SUB))
+        sub.setPadding(0, dp(2f).toInt(), 0, 0)
+        texts.addView(sub)
+        mainRefresh.add { sub.text = summary() }
+        row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+        val chev = View(this)
+        chev.background = GlyphDrawable(Glyphs.CHEVRON, 18f, 0x80FFFFFF.toInt())
+        row.addView(chev, LinearLayout.LayoutParams(dp(18f).toInt(), dp(18f).toInt()))
+        parent.addView(row)
+    }
+
+    /** una sola línea con "…" al final: nada se corta a medias ni empuja la flecha */
+    private fun oneLine(t: TextView): TextView {
+        t.maxLines = 1
+        t.ellipsize = TextUtils.TruncateAt.END
+        return t
     }
 
     private fun buildCategory(i: Int): View = page(CAT_TITLES[i], CAT_SUBS[i], false) { c ->
@@ -747,8 +852,8 @@ class SettingsActivity : Activity() {
             Triple("Modos de\npantalla", Glyphs.HOME, PAGE_HOME),
             Triple("Diseños\ndel dock", Glyphs.DOCK, PAGE_DOCK),
             Triple("Vista\nde apps", Glyphs.GRID, PAGE_APPS),
-            Triple("Efectos\nde color", Glyphs.PALETTE, PAGE_LOOK),
-            Triple("Anima-\nciones", Glyphs.MOTION, PAGE_MOTION)
+            Triple("Tema\nde color", Glyphs.PALETTE, PAGE_LOOK),
+            Triple("Nioro\nBox", Glyphs.GRID, -1)
         )
         for ((label, glyph, pg) in items) {
             val col = LinearLayout(this)
@@ -756,14 +861,16 @@ class SettingsActivity : Activity() {
             col.gravity = Gravity.CENTER_HORIZONTAL
             col.setPadding(0, dp(6f).toInt(), 0, dp(6f).toInt())
             col.background = ripple(dp(18f))
-            col.addView(CategoryIconView(this, glyph, OneColors.CATS[pg]), LinearLayout.LayoutParams(dp(46f).toInt(), dp(46f).toInt()))
+            val tint = if (pg < 0) 0xFF8B5CF6.toInt() else OneColors.CATS[pg]
+            col.addView(CategoryIconView(this, glyph, tint), LinearLayout.LayoutParams(dp(46f).toInt(), dp(46f).toInt()))
             val t = text(label, 12.5f, 500)
             t.gravity = Gravity.CENTER
+            t.maxLines = 2
             t.setPadding(0, dp(8f).toInt(), 0, 0)
             col.addView(t)
             col.setOnClickListener {
                 Hx.fire(it, S.HE_SETTING)
-                push(buildCategory(pg))
+                push(if (pg < 0) buildBox() else buildCategory(pg))
             }
             row.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
         }
@@ -1414,29 +1521,8 @@ class SettingsActivity : Activity() {
         return b
     }
 
-    private fun categoryRow(parent: LinearLayout, i: Int, run: () -> Unit) {
-        val row = LinearLayout(this)
-        row.orientation = LinearLayout.HORIZONTAL
-        row.gravity = Gravity.CENTER_VERTICAL
-        row.setPadding(dp(14f).toInt(), dp(10f).toInt(), dp(10f).toInt(), dp(10f).toInt())
-        row.background = ripple(dp(22f))
-        row.setOnClickListener { run() }
-        val icon = CategoryIconView(this, CAT_GLYPHS[i], OneColors.CATS[i])
-        row.addView(icon, LinearLayout.LayoutParams(dp(42f).toInt(), dp(42f).toInt()))
-        val texts = LinearLayout(this)
-        texts.orientation = LinearLayout.VERTICAL
-        texts.setPadding(dp(16f).toInt(), 0, dp(8f).toInt(), 0)
-        texts.addView(text(CAT_TITLES[i], 17f, 500))
-        val n = Menus.countFor(i)
-        val sub = text(CAT_SUBS[i] + (if (n > 0) " · $n ajustes" else ""), 13.5f, 400, OneColors.SUB)
-        sub.setPadding(0, dp(2f).toInt(), 0, 0)
-        texts.addView(sub)
-        row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
-        val chev = View(this)
-        chev.background = GlyphDrawable(Glyphs.CHEVRON, 18f, 0x80FFFFFF.toInt())
-        row.addView(chev, LinearLayout.LayoutParams(dp(18f).toInt(), dp(18f).toInt()))
-        parent.addView(row)
-    }
+    private fun categoryRow(parent: LinearLayout, i: Int, run: () -> Unit) =
+        navRow(parent, CAT_GLYPHS[i], OneColors.CATS[i], CAT_TITLES[i], { catSummary(i) }, run)
 
     /** fila con icono, título y subtítulo; devuelve el subtítulo para poder actualizarlo */
     private fun button(parent: LinearLayout, title: String, sub: String?, glyph: Int, run: () -> Unit): TextView? {
@@ -1578,6 +1664,11 @@ class SettingsActivity : Activity() {
         }
         hs.addView(row)
         box.addView(hs)
+        // si la opción elegida queda fuera de la pantalla (p. ej. el reloj nº 15 de 21), la fila arranca mostrándola
+        hs.post {
+            val ch = chips.getOrNull(cur) ?: return@post
+            if (ch.right > hs.width) hs.scrollTo((ch.left - dp(24f).toInt()).coerceAtLeast(0), 0)
+        }
         descView?.let { box.addView(it) }
         parent.addView(box)
         return { sel -> paint(sel) }
