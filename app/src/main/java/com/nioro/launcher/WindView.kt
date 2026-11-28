@@ -316,7 +316,8 @@ class WindView(ctx: Context) : AppsView(ctx), SensorEventListener {
         try {
             sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
             // el imán se nota antes con lecturas más seguidas (unas 50 por segundo)
-            if (S.b(S.ZW_MAGNET)) sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+            // imán a ritmo normal (unas 16 lecturas por segundo: antes 50) y apagado con el ahorro de batería del sistema
+            if (S.b(S.ZW_MAGNET) && !Compat.powerSave(context)) sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
         } catch (t: Throwable) {
         }
     }
@@ -656,7 +657,43 @@ class WindView(ctx: Context) : AppsView(ctx), SensorEventListener {
         air[1] = ay
     }
 
+    // Zen: también con basurero (las apps se quedan quietas mientras se quitan)
+    override val canRemove: Boolean get() = true
+    private var wasRemoving = false
+
+    override fun draw(c: Canvas) {
+        super.draw(c)
+        if (removeSp.value < 0.01f) return
+        val s = size
+        for (i in 0 until n) drawBadge(c, px[i] - s / 2f + dp(6f), py[i] - s / 2f + dp(6f))
+        drawDone(c)
+    }
+
+    private fun zenBadgeHit(x: Float, y: Float): AppEntry? {
+        var best = -1
+        var bd = dp(26f)
+        val s = size
+        for (i in 0 until n) {
+            val d = hypot(x - (px[i] - s / 2f + dp(6f)), y - (py[i] - s / 2f + dp(6f)))
+            if (d < bd) {
+                bd = d
+                best = i
+            }
+        }
+        return if (best >= 0) list[best] else null
+    }
+
     override fun onFrame(dt0: Float): Boolean {
+        // quitando apps el viento se para: así se aciertan los basureros
+        if (removing) {
+            wasRemoving = true
+            invalidate()
+            return false
+        }
+        if (wasRemoving) {
+            wasRemoving = false
+            wake()
+        }
         val dt = dt0.coerceIn(0.001f, 0.05f)
         val now = SystemClock.uptimeMillis()
         tNow += dt
@@ -1001,6 +1038,16 @@ class WindView(ctx: Context) : AppsView(ctx), SensorEventListener {
     override fun onTouchEvent(ev: MotionEvent): Boolean {
         val x = ev.x
         val y = ev.y
+        if (removing) {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = x
+                    downY = y
+                }
+                MotionEvent.ACTION_UP -> if (abs(x - downX) < slop * 2f && abs(y - downY) < slop * 2f) removeTap(x, y, zenBadgeHit(x, y))
+            }
+            return true
+        }
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 // los bordes de arriba y de abajo siguen siendo del inicio (notificaciones y menú de apps)

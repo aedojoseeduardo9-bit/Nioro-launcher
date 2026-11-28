@@ -73,6 +73,8 @@ import kotlin.math.tan
  * No usa la letra ni los logotipos de Microsoft: la letra es la del sistema.
  */
 class MetroView(ctx: Context) : HomeModeView(ctx) {
+    // el Mosaico ya quita mosaicos a su manera (mantener pulsado → desanclar)
+    override val canRemove: Boolean get() = false
 
     companion object {
         /** colores de acento de Windows Phone 8, en su orden */
@@ -528,7 +530,7 @@ class MetroView(ctx: Context) : HomeModeView(ctx) {
 
     private fun scheduleFlip() {
         uiHandler.removeCallbacks(flipRun)
-        if (!visibleNow || !S.b(S.MZ_LIVE) || S.b(S.P_REDUCE)) return
+        if (!visibleNow || !S.b(S.MZ_LIVE) || S.b(S.P_REDUCE) || Compat.powerSave(context)) return
         uiHandler.postDelayed(flipRun, 5000L + rnd.nextInt(6000))
     }
 

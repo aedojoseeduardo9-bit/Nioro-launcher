@@ -794,10 +794,20 @@ class SettingsActivity : Activity() {
             tipc.setPadding(dp(20f).toInt(), dp(6f).toInt(), dp(16f).toInt(), dp(4f).toInt())
             kc.addView(tipc)
         }
-        sectionLabel(box, "Fondo")
+        sectionLabel(box, "Fondo y apps")
         val kf = card(box, dp(6f).toInt())
         button(kf, "Fondo de pantalla", null, Glyphs.WALLPAPER) {
             tryStart(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Fondo de pantalla"))
+        }
+        if (m != ScreenModes.MOSAIC) {
+            // las apps quitadas con el basurero vuelven desde aquí
+            divider(kf, dp(60f))
+            var hiddenSub: TextView? = null
+            hiddenSub = button(kf, "Mostrar apps ocultas", Prefs.hidden().size.toString() + " ocultas · mantén pulsado el inicio › Quitar apps para quitar más", Glyphs.GRID) {
+                Prefs.setHidden(emptyList())
+                hiddenSub?.text = "0 ocultas"
+                toast("Apps visibles de nuevo")
+            }
         }
     }
 

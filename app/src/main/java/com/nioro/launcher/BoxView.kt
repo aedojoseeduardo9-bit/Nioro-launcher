@@ -267,6 +267,17 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
         }
     }
 
+    /** ¿hay en esta página algo que cambia cada segundo? (como pantalla de inicio, si no, se redibuja por minutos) */
+    private fun needEverySecond(): Boolean {
+        if (!act.homeMode) return true
+        val p = pages.getOrNull(cur) ?: return false
+        for (it in p.items) when (it.type) {
+            "clock" -> if (S.b(S.BX_SECONDS)) return true
+            "analog", "timer", "stopwatch", "focus", "media", "net", "ram", "world" -> return true
+        }
+        return BoxData.timerEnd > 0L || BoxData.focusEnd > 0L
+    }
+
     private fun pageHas(t: String): Boolean {
         val p = pages.getOrNull(cur) ?: return false
         for (it in p.items) if (it.type == t) return true
@@ -286,8 +297,10 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
         now = System.currentTimeMillis()
         cal.timeInMillis = now
         val ctx = context
-        if (tickN % 2 == 0) BoxData.sample(ctx)
-        refreshPerms()
+        // memoria, red y almacenamiento solo si la página los enseña (antes se medían siempre)
+        if (tickN % 2 == 0 && (pageHas("ram") || pageHas("net") || pageHas("storage"))) BoxData.sample(ctx)
+        // preguntar por los permisos cuesta: cada 5 s basta (y al volver, en resume)
+        if (tickN % 5 == 0) refreshPerms()
         if (tickN % 30 == 1) refreshExtra(false)
         if (BoxData.photos.size > 1 && !photoOpen && pageHas("photos") &&
             now - BoxData.photoChanged > S.i(S.BX_PHOTO_SECS) * 1000L) BoxData.nextPhoto(ctx)
@@ -349,7 +362,11 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
             shiftY = 0f
         }
         nightPos = ((now / 120_000L) % (NIGHT_POS.size / 2)).toInt()
-        if (!(nightOn && !peek) || cal.get(Calendar.SECOND) == 0) invalidate()
+        // redibujar cada segundo solo si algo de la página cambia cada segundo; si no, al cambiar el minuto
+        val sec0 = cal.get(Calendar.SECOND) == 0
+        if (nightOn && !peek) {
+            if (sec0) invalidate()
+        } else if (sec0 || editing || needEverySecond()) invalidate()
         kickFast()
     }
 
@@ -1286,7 +1303,8 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
 
     private fun updateSensors() {
         val m = sm ?: return
-        val wantLight = active && S.i(S.BX_NIGHT) == 1
+        // como pantalla de inicio no hay pantalla de noche: el sensor de luz no hace falta
+        val wantLight = active && !act.homeMode && S.i(S.BX_NIGHT) == 1
         if (wantLight != lightOn) {
             val s = m.getDefaultSensor(Sensor.TYPE_LIGHT)
             if (wantLight && s != null) {

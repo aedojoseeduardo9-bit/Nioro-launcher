@@ -48,6 +48,40 @@ abstract class HomeModeView(ctx: Context) : AppsView(ctx) {
 
     /** índice de la app bajo el dedo (-1 si no hay) */
     abstract fun hit(x: Float, y: Float): Int
+
+    // Tarjetas, Barra lateral y Minimalista: basurero en todas las apps (el Mosaico tiene su «desanclar»)
+    override val canRemove: Boolean get() = true
+
+    /** dónde va el basurero de la app [i], cuyo rectángulo es [r] */
+    protected open fun badgeX(r: RectF): Float = r.left + dp(6f)
+    protected open fun badgeY(r: RectF): Float = r.top + dp(6f)
+
+    private fun drawRemoveLayer(c: Canvas) {
+        if (removeSp.value < 0.01f) return
+        val top = insetTop
+        val bottom = height - insetBottom
+        for (i in shown.indices) {
+            val r = itemRect(i)
+            if (r.bottom < top || r.top > bottom || r.right < 0f || r.left > width) continue
+            drawBadge(c, badgeX(r), badgeY(r))
+        }
+        drawDone(c)
+    }
+
+    /** app cuyo basurero está bajo el dedo (zona generosa) */
+    private fun badgeHit(x: Float, y: Float): Int {
+        var best = -1
+        var bd = dp(26f)
+        for (i in shown.indices) {
+            val r = itemRect(i)
+            val d = kotlin.math.hypot(x - badgeX(r), y - badgeY(r))
+            if (d < bd) {
+                bd = d
+                best = i
+            }
+        }
+        return best
+    }
     /** rectángulo de la app [i] en pantalla (para la animación de abrir y el menú) */
     abstract fun itemRect(i: Int): RectF
     abstract fun relayout()
@@ -108,6 +142,11 @@ abstract class HomeModeView(ctx: Context) : AppsView(ctx) {
     protected open fun fadeBottomK(): Float = if (fadeAlways) 1f else clamp01((scroll.max - scroll.value) / fadeLen)
 
     override fun draw(c: Canvas) {
+        drawFaded(c)
+        drawRemoveLayer(c)
+    }
+
+    private fun drawFaded(c: Canvas) {
         if (embedded) drawUnder(c)
         val top = insetTop
         val bottom = height - insetBottom
@@ -173,7 +212,8 @@ abstract class HomeModeView(ctx: Context) : AppsView(ctx) {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 val i = hit(x, y)
-                if (i < 0 && !takesEmpty(x, y)) return false
+                // quitando apps se acepta todo (el basurero o «Listo» pueden quedar fuera de la zona habitual)
+                if (i < 0 && !removing && !takesEmpty(x, y)) return false
                 listener?.onTouchStart()
                 vt?.recycle()
                 vt = VelocityTracker.obtain()
@@ -185,7 +225,8 @@ abstract class HomeModeView(ctx: Context) : AppsView(ctx) {
                 longFired = false
                 scroll.stop()
                 downIdx = i
-                if (i >= 0) {
+                // quitando apps: sin menú al mantener pulsado (el toque es para el basurero)
+                if (i >= 0 && !removing) {
                     press(shown[i])
                     uiHandler.removeCallbacks(longRun)
                     uiHandler.postDelayed(longRun, longMs)
@@ -226,7 +267,10 @@ abstract class HomeModeView(ctx: Context) : AppsView(ctx) {
                     released(v)
                 } else {
                     released(0f)
-                    if (ev.actionMasked == MotionEvent.ACTION_UP && !longFired && i in shown.indices) {
+                    if (ev.actionMasked == MotionEvent.ACTION_UP && removing) {
+                        val b = badgeHit(x, y)
+                        removeTap(x, y, if (b >= 0) shown[b] else null)
+                    } else if (ev.actionMasked == MotionEvent.ACTION_UP && !longFired && i in shown.indices) {
                         listener?.onLaunch(shown[i], itemRect(i))
                     }
                 }
@@ -540,6 +584,10 @@ class MinimalListView(ctx: Context) : HomeModeView(ctx) {
         if (i !in shown.indices || y < top0 - scroll.value) return -1
         return if (x >= x0 - dp(16f) && x <= x0 + nameP.measureText(nameOf(shown[i])) + dp(24f)) i else -1
     }
+
+    // en la lista de texto el basurero va a la derecha del nombre
+    override fun badgeX(r: RectF): Float = r.right + dp(14f)
+    override fun badgeY(r: RectF): Float = r.centerY()
 
     override fun itemRect(i: Int): RectF {
         val t = rowTop(i)
