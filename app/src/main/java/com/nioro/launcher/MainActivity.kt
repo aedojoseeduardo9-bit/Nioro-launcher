@@ -166,7 +166,7 @@ class MainActivity : Activity() {
         root.postDelayed({ CrashGuard.markStable() }, 60_000L)
         // «abrir Nioro Box» (atajo o pruebas automáticas): el inicio con la extra box=true abre el panel
         if (intent?.getBooleanExtra(EXTRA_BOX, false) == true) root.postDelayed({ if (!isDestroyed) Box.open(this) }, 400L)
-        if (intent?.getBooleanExtra(EXTRA_REMOVE, false) == true) root.postDelayed({ if (!isDestroyed) screen.setRemoving(true) }, 900L)
+        if (intent?.getBooleanExtra(EXTRA_REMOVE, false) == true) enterRemoveWhenReady(12)
         // modo de pantalla «Nioro Box»: el panel es la pantalla de inicio
         if (ScreenModes.mode() == ScreenModes.BOX) showBox()
         try {
@@ -805,6 +805,14 @@ class MainActivity : Activity() {
     }
 
     private var removedHint = false
+
+    /** entra en «Quitar apps» en cuanto la pantalla del modo esté lista (las apps se cargan aparte) */
+    private fun enterRemoveWhenReady(tries: Int) {
+        root.postDelayed({
+            if (isDestroyed) return@postDelayed
+            if (screen.canRemove) screen.setRemoving(true) else if (tries > 0) enterRemoveWhenReady(tries - 1)
+        }, 400L)
+    }
 
     /**
      * Quita una app de la pantalla de inicio en los modos sin páginas de iconos (Tarjetas, Barra lateral,
