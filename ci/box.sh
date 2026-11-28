@@ -133,6 +133,23 @@ SVALS="home.screen=0" prefs 0; fstart; hold 540 1750; shot bq05_clasico_edicion 
 timeout 20 adb shell input tap 178 711; sleep 2; shot bq06_clasico_quitado 1; back
 echo "-- cierres (basurero y reabrir)"
 adb logcat -d -s AndroidRuntime:E | grep -A30 "FATAL EXCEPTION" | head -60
+# Gaming Mode: intro al entrar, la interfaz, cambiar de categoría, columna y apagado al salir
+echo "== Gaming Mode"
+SVALS="home.screen=0" prefs 0; fstart
+timeout 20 adb shell am start -n $P/.MainActivity --ez gaming true > /dev/null 2>&1
+sleep 0.9; timeout 30 adb exec-out screencap -p > shots/bg01_intro_a.png; echo "captura bg01_intro_a"
+sleep 0.2; timeout 30 adb exec-out screencap -p > shots/bg02_intro_b.png; echo "captura bg02_intro_b"
+shot bg03_gaming 3
+timeout 20 adb shell input swipe 1500 500 900 500 200; shot bg04_categoria_apps 2
+timeout 20 adb shell input swipe 1200 700 1200 450 200; shot bg05_columna 2
+timeout 20 adb shell input swipe 700 500 1600 500 200; sleep 1; timeout 20 adb shell input swipe 700 500 1600 500 200; shot bg06_ajustes 2
+timeout 20 adb shell am start -n $P/.MainActivity --ez gaming true > /dev/null 2>&1
+sleep 0.6; timeout 30 adb exec-out screencap -p > shots/bg07_salida.png; echo "captura bg07_salida"
+shot bg08_vuelta_clasico 3
+timeout 60 adb shell am start -S -W -n $P/.SettingsActivity --ei page 0 > /dev/null 2>&1; sleep 6
+timeout 20 adb shell input swipe 540 1900 540 900 500; sleep 2; shot bg09_ajustes_modos 1
+echo "-- cierres (Gaming Mode)"
+adb logcat -d -s AndroidRuntime:E | grep -A30 "FATAL EXCEPTION" | head -60
 # Ajustes > Pantalla de inicio: solo los ajustes del modo elegido
 timeout 60 adb shell am start -S -W -n $P/.SettingsActivity --ei page 0 > /dev/null 2>&1; sleep 6
 timeout 20 adb shell input swipe 540 1900 540 700 500; sleep 2; shot bh08_ajustes_modo_box 1

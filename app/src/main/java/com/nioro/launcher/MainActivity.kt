@@ -27,10 +27,14 @@ class MainActivity : Activity() {
         const val EXTRA_APPS = "apps"
         /** abrir el inicio directamente en «Quitar apps» (Tarjetas, Barra lateral, Minimalista y Zen) */
         const val EXTRA_REMOVE = "quitar"
+        /** entrar o salir del Gaming Mode (lo mismo que 3 toques con 3 dedos) */
+        const val EXTRA_GAMING = "gaming"
     }
 
     /** Nioro Box como pantalla de inicio (modo de pantalla «Nioro Box») */
     private var boxHome: BoxView? = null
+    /** Gaming Mode: la pantalla de inicio horizontal estilo consola portátil */
+    private var gaming: GamingView? = null
     private var boxCtl: BoxCtl? = null
 
 
@@ -169,6 +173,7 @@ class MainActivity : Activity() {
         if (intent?.getBooleanExtra(EXTRA_REMOVE, false) == true) enterRemoveWhenReady(12)
         // modo de pantalla «Nioro Box»: el panel es la pantalla de inicio
         if (ScreenModes.mode() == ScreenModes.BOX) showBox()
+        if (ScreenModes.mode() == ScreenModes.GAMING) showGaming(false)
         try {
             (getSystemService(Context.CAMERA_SERVICE) as android.hardware.camera2.CameraManager).registerTorchCallback(torchCb, null)
             torchReg = true
@@ -249,6 +254,10 @@ class MainActivity : Activity() {
         resumed = true
         boxCtl?.resume()
         boxHome?.resume()
+        gaming?.let {
+            gamingImmersive(true)
+            it.resume()
+        }
         overlay.hide()
         Compat.applyRefreshRate(this)
         home.resumeClock()
@@ -296,6 +305,7 @@ class MainActivity : Activity() {
     override fun onPause() {
         resumed = false
         boxHome?.pause()
+        gaming?.pause()
         boxCtl?.pause()
         super.onPause()
     }
@@ -321,6 +331,10 @@ class MainActivity : Activity() {
             root.postDelayed({ if (!isDestroyed) Box.open(this) }, 400L)
             return
         }
+        if (intent?.getBooleanExtra(EXTRA_GAMING, false) == true) {
+            root.postDelayed({ if (!isDestroyed) toggleGaming() }, 300L)
+            return
+        }
         if (intent?.getBooleanExtra(EXTRA_APPS, false) == true) {
             root.postDelayed({ if (!isDestroyed && !drawer.isOpen) drawer.open(home.launchpadX()) }, 250L)
             return
@@ -338,6 +352,7 @@ class MainActivity : Activity() {
                 drawer.isOpen -> drawer.close()
                 // Nioro Box como inicio: cierra lo abierto o vuelve a su primera página
                 boxHome?.homePressed() == true -> {}
+                gaming?.homePressed() == true -> {}
                 screen.home() -> {}
                 // modo Box: Inicio pulsado estando ya en el inicio abre el panel de escritorio
                 Box.onHomeAgain(this) -> {}
@@ -357,6 +372,8 @@ class MainActivity : Activity() {
             drawer.isOpen -> drawer.close()
             // Nioro Box como inicio: Atrás solo cierra lo que tenga abierto (deslizar no saca de él)
             boxHome != null -> boxHome?.back()
+            // Gaming Mode: Atrás vuelve al principio de la columna; se sale con 3 toques de 3 dedos
+            gaming != null -> gaming?.back()
             screen.back() -> {}
             else -> home.goToFirstPage()
         }
@@ -639,6 +656,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         boxCtl?.destroy()
+        gaming?.destroy()
         if (torchReg) try {
             (getSystemService(Context.CAMERA_SERVICE) as android.hardware.camera2.CameraManager).unregisterTorchCallback(torchCb)
         } catch (t: Throwable) {
@@ -882,9 +900,178 @@ class MainActivity : Activity() {
             home.refreshStyle()
         }
         if (m == ScreenModes.BOX) showBox() else hideBox()
+        // la intro solo al entrar (no al volver de una app ni al reiniciarse el launcher)
+        if (m == ScreenModes.GAMING) showGaming(gamingIntro || m != last) else hideGaming()
+        gamingIntro = false
+    }
+
+    // ---------------------------------------------------------------- Gaming Mode
+    private var gamingIntro = false
+
+    private val gamingHost = object : GamingView.Host {
+        override fun launch(e: AppEntry, from: RectF) = this@MainActivity.launch(e, from)
+        override fun appMenu(e: AppEntry, anchor: RectF) = this@MainActivity.appMenu(e, anchor, 1)
+        override fun exitGaming() = toggleGaming()
+        override fun openSettings() {
+            startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
+        }
+        override fun openSystem(action: String) {
+            try {
+                startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (t: Throwable) {
+                Toast.makeText(this@MainActivity, "No disponible en este móvil", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun showGaming(intro: Boolean) {
+        val existing = gaming
+        if (existing != null) {
+            if (intro) existing.playIntro()
+            return
+        }
+        val v = GamingView(this, gamingHost)
+        gaming = v
+        // encima del inicio, debajo del menú de apps, recientes, menús y la animación de abrir
+        root.addView(v, 2, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        home.visibility = View.INVISIBLE
+        requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        gamingImmersive(true)
+        v.requestFocus()
+        if (resumed) v.resume()
+        if (intro) v.playIntro()
+    }
+
+    private fun hideGaming() {
+        val v = gaming ?: return
+        v.destroy()
+        root.removeView(v)
+        gaming = null
+        gamingImmersive(false)
+        if (boxHome != null) {
+            home.visibility = View.INVISIBLE
+            boxCtl?.applyOrientation()
+        } else {
+            home.visibility = View.VISIBLE
+            requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+    }
+
+    /** pantalla completa de consola: sin barras (aparecen un momento deslizando desde el borde) */
+    private fun gamingImmersive(on: Boolean) {
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                val c = window.insetsController ?: return
+                if (on) {
+                    c.hide(WindowInsets.Type.systemBars())
+                    c.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                } else c.show(WindowInsets.Type.systemBars())
+            } else if (on) {
+                @Suppress("DEPRECATION")
+                window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_FULLSCREEN)
+            } else Compat.edgeToEdge(this)
+        } catch (t: Throwable) {
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // tras un diálogo o un menú las barras pueden volver: en el Gaming Mode se esconden otra vez
+        if (hasFocus && gaming != null) gamingImmersive(true)
+    }
+
+    /** entra o sale del Gaming Mode (3 toques con 3 dedos, o «Salir» en sus ajustes) */
+    private fun toggleGaming() {
+        val m = ScreenModes.mode()
+        if (m == ScreenModes.GAMING) {
+            var prev = Prefs.rawInt("gamingPrev", ScreenModes.CLASSIC)
+            if (prev == ScreenModes.GAMING || prev !in ScreenModes.NAMES.indices) prev = ScreenModes.CLASSIC
+            val apply = {
+                S.set(S.H_SCREEN, prev.toFloat())
+                syncScreenMode()
+                home.playEnter()
+                screen.playEnter()
+            }
+            val v = gaming
+            if (v != null) v.playExit { if (!isDestroyed) apply() } else apply()
+        } else {
+            Prefs.putInt("gamingPrev", m)
+            menu.dismiss()
+            if (drawer.isOpen) drawer.closeNow()
+            if (recents.isOpen) recents.closeNow()
+            home.exitEdit(true)
+            home.exitClockEdit(true)
+            screen.setRemoving(false)
+            S.set(S.H_SCREEN, ScreenModes.GAMING.toFloat())
+            gamingIntro = true
+            syncScreenMode()
+        }
+    }
+
+    // ---- 3 toques seguidos con 3 dedos (en cualquier modo)
+    private var tfDown = 0L
+    private var tfPeak = 0
+    private var tfMoved = false
+    private val tfX = FloatArray(3)
+    private val tfY = FloatArray(3)
+    private var tfCount = 0
+    private var tfLast = 0L
+
+    private fun feedThreeFingers(ev: android.view.MotionEvent) {
+        when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                tfDown = ev.eventTime
+                tfPeak = 1
+                tfMoved = false
+            }
+            android.view.MotionEvent.ACTION_POINTER_DOWN -> {
+                if (ev.pointerCount > tfPeak) tfPeak = ev.pointerCount
+                if (ev.pointerCount == 3) for (i in 0 until 3) {
+                    tfX[i] = ev.getX(i)
+                    tfY[i] = ev.getY(i)
+                }
+            }
+            android.view.MotionEvent.ACTION_MOVE -> if (tfPeak == 3 && !tfMoved && ev.pointerCount >= 3) {
+                val lim = dp(30f)
+                for (i in 0 until 3) {
+                    if (kotlin.math.abs(ev.getX(i) - tfX[i]) > lim || kotlin.math.abs(ev.getY(i) - tfY[i]) > lim) tfMoved = true
+                }
+            }
+            android.view.MotionEvent.ACTION_UP -> {
+                if (tfPeak == 3 && !tfMoved && ev.eventTime - tfDown < 550L) {
+                    tfCount = if (ev.eventTime - tfLast < 700L) tfCount + 1 else 1
+                    tfLast = ev.eventTime
+                    if (tfCount >= 3) {
+                        tfCount = 0
+                        root.post { if (!isDestroyed) toggleGaming() }
+                    }
+                } else tfCount = 0
+                tfPeak = 0
+            }
+            android.view.MotionEvent.ACTION_CANCEL -> {
+                tfPeak = 0
+                tfCount = 0
+            }
+        }
+    }
+
+    /** mando o teclado en el Gaming Mode: cruceta, A, B, L1/R1, Start */
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        val g = gaming
+        if (g != null) {
+            if (keyCode == android.view.KeyEvent.KEYCODE_BUTTON_B) {
+                g.back()
+                return true
+            }
+            if (g.key(keyCode)) return true
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (S.b(S.GM_3FINGER)) feedThreeFingers(ev)
         if (::fx.isInitialized && resumed) {
             try {
                 // sin estela que siga al dedo; el efecto al tocar, solo en el inicio (o también sobre las apps si se pide)

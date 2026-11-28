@@ -34,9 +34,10 @@ object ScreenModes {
     const val ZEN = 5
     const val SIDEBAR = 6
     const val BOX = 7
+    const val GAMING = 8
 
     // los números (0..6) son los valores guardados: no se reordenan
-    val NAMES = arrayOf("Clásico", "Sin cajón", "Mosaico", "Tarjetas", "Minimalista", "Zen", "Barra lateral", "Nioro Box")
+    val NAMES = arrayOf("Clásico", "Sin cajón", "Mosaico", "Tarjetas", "Minimalista", "Zen", "Barra lateral", "Nioro Box", "Gaming Mode")
     val DESC = arrayOf(
         "Páginas de iconos y dock. Desliza hacia arriba para ver todas las apps.",
         "Sin menú de apps: todas tus apps viven en las páginas del inicio, como en el iPhone. Deslizar hacia arriba no abre nada. Si vuelves a otro modo, tu inicio queda como estaba.",
@@ -45,7 +46,8 @@ object ScreenModes {
         "Solo el reloj y todas tus apps en una lista de texto grande que se desplaza. Sin iconos, sin dock y sin menú de apps.",
         "Tus apps flotan en el viento como hojas. Desliza para soplar, mantén el dedo para un remolino, inclina o agita el móvil, y acerca un imán: las apps se pegan a ese borde. Desde el borde de abajo, todas las apps.",
         "Una columna con todas tus apps en el borde derecho, a mano del pulgar, con su nombre al lado. Sin menú de apps: el inicio ya lo es.",
-        "Tu pantalla de inicio es el panel Nioro Box: reloj, tiempo, fotos, atajos, buscador y más widgets, para quien prefiere algo estático. Deslizar no te saca de él. Mantén pulsado para editarlo; tus apps, con el widget de atajos («Todas las apps»)."
+        "Tu pantalla de inicio es el panel Nioro Box: reloj, tiempo, fotos, atajos, buscador y más widgets, para quien prefiere algo estático. Deslizar no te saca de él. Mantén pulsado para editarlo; tus apps, con el widget de atajos («Todas las apps»).",
+        "En horizontal, como una consola portátil: categorías en una barra (Juegos, Apps, Música, Vídeo…) y sus apps en columna, sobre ondas de luz. Intro al entrar, destellos al abrir y apagado de tubo al salir. Se maneja con el dedo o con un mando. Entra y sal tocando 3 veces con 3 dedos."
     )
 
     fun mode(): Int = S.i(S.H_SCREEN).coerceIn(0, NAMES.size - 1)
@@ -58,16 +60,16 @@ object ScreenModes {
         MOSAIC -> !S.b(S.H_DOCK_MOSAIC)
         CARDS -> !S.b(S.H_DOCK_CARDS)
         SIDEBAR -> !S.b(S.H_DOCK_SIDE)
-        BOX -> true
+        BOX, GAMING -> true
         else -> false
     }
     /** ¿se puede quitar el dock en este modo? */
     fun dockOptional(m: Int): Boolean = m == MOSAIC || m == CARDS || m == SIDEBAR || m == ZEN
     /** el Mosaico, como Windows Phone, no lleva el reloj grande del inicio (salvo que se pida) */
-    fun clockOff(m: Int = mode()): Boolean = (m == MOSAIC && !S.b(S.MZ_CLOCK)) || m == BOX
+    fun clockOff(m: Int = mode()): Boolean = (m == MOSAIC && !S.b(S.MZ_CLOCK)) || m == BOX || m == GAMING
 
     /** sin menú de apps: "Sin cajón" y los modos cuyo inicio ya muestra todas las apps */
-    fun drawerOff(m: Int = mode()): Boolean = m == NO_DRAWER || m == BOX || (embedded(m) && m != ZEN)
+    fun drawerOff(m: Int = mode()): Boolean = m == NO_DRAWER || m == BOX || m == GAMING || (embedded(m) && m != ZEN)
     /** el Zen ocupa toda la pantalla (las apps flotan también sobre el reloj) */
     fun fullArea(m: Int = mode()): Boolean = m == ZEN
     /** el centro del inicio lo ocupa una vista de apps (ScreenHost) */
@@ -416,6 +418,35 @@ class ScreenModeThumb(ctx: Context, val idx: Int) : View(ctx) {
                         c.drawRoundRect(l + u * 0.5f, y + hh * 0.3f, l + u * (if (k == 0) 4.5f else 2.4f), y + hh * 0.7f, u * 0.3f, u * 0.3f, p)
                     }
                     y += hh + g
+                }
+            }
+            ScreenModes.GAMING -> {
+                // consola portátil: fondo azul con ondas, barra de categorías y columna de apps
+                p.color = 0xFF0B2A6B.toInt()
+                c.drawRect(r, p)
+                p.color = 0x33FFFFFF
+                for (k in 0 until 2) {
+                    val base = r.top + r.height() * (0.66f + k * 0.07f)
+                    var px = r.left
+                    var py = base
+                    for (i in 1..12) {
+                        val x = r.left + r.width() * i / 12f
+                        val y = base + u * 0.8f * kotlin.math.sin(i * 0.9f + k * 1.5f)
+                        c.drawLine(px, py, x, y, p.apply { strokeWidth = u * 0.25f })
+                        px = x
+                        py = y
+                    }
+                }
+                val by = r.top + r.height() * 0.30f
+                p.color = 0xEEFFFFFF.toInt()
+                c.drawCircle(r.left + u * 3f, by, u * 0.95f, p)
+                p.color = 0x88FFFFFF.toInt()
+                for (i in 1..3) c.drawCircle(r.left + u * 3f + i * u * 2.6f, by, u * 0.65f, p)
+                for (i in 0..2) {
+                    val y = by + u * 2.8f + i * u * 2.2f
+                    p.color = if (i == 0) 0xEEFFFFFF.toInt() else 0x77FFFFFF
+                    c.drawRoundRect(r.left + u * 2.2f, y - u * 0.7f, r.left + u * 3.8f, y + u * 0.7f, u * 0.3f, u * 0.3f, p)
+                    c.drawRoundRect(r.left + u * 4.4f, y - u * 0.25f, r.left + u * (if (i == 0) 8.6f else 7.4f), y + u * 0.25f, u * 0.2f, u * 0.2f, p)
                 }
             }
             ScreenModes.SIDEBAR -> {
