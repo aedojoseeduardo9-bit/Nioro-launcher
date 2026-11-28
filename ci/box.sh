@@ -37,13 +37,17 @@ adb logcat -d -s AndroidRuntime:E | grep -A30 "FATAL EXCEPTION" | head -60
 
 # ---------------------------------------------------------------- widgets nuevos y Nioro Box como pantalla de inicio
 echo "== Nioro Box: widgets nuevos"
+# Las fotos de prueba: copiadas por /sdcard (adb push) quedan "pendientes" (is_pending=1) y Android las
+# oculta a las demás apps. Con root se copian directo al almacenamiento y el escáner las añade terminadas.
+timeout 30 adb root > /dev/null 2>&1; timeout 60 adb wait-for-device; sleep 3
 for f in b01_inicio b03_diario; do
-  timeout 20 adb push shots/$f.png /sdcard/Pictures/nioro_$f.png > /dev/null 2>&1
-  # que la galería del sistema (MediaStore) las vea: varias formas según la versión
-  for comp in com.android.providers.media.module/com.android.providers.media.MediaReceiver com.google.android.providers.media.module/com.android.providers.media.MediaReceiver; do
-    timeout 20 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/nioro_$f.png -n $comp > /dev/null 2>&1
-  done
-  timeout 20 adb shell content call --uri content://media --method scan_file --arg /sdcard/Pictures/nioro_$f.png > /dev/null 2>&1
+  if [ "$(timeout 20 adb shell id -u | tr -d '\r')" = "0" ]; then
+    timeout 20 adb push shots/$f.png /data/media/0/Pictures/nioro_$f.png > /dev/null 2>&1
+    timeout 20 adb shell "chown media_rw:media_rw /data/media/0/Pictures/nioro_$f.png; chmod 664 /data/media/0/Pictures/nioro_$f.png; restorecon /data/media/0/Pictures/nioro_$f.png" > /dev/null 2>&1
+  else
+    timeout 20 adb push shots/$f.png /sdcard/Pictures/nioro_$f.png > /dev/null 2>&1
+  fi
+  timeout 20 adb shell content call --uri content://media --method scan_file --arg /storage/emulated/0/Pictures/nioro_$f.png 2>&1 | tail -1
 done
 sleep 3
 echo "fotos en MediaStore:"; timeout 20 adb shell content query --uri content://media/external/images/media --projection _id:_display_name 2>&1 | tail -3
@@ -53,8 +57,8 @@ echo "permiso de fotos de la app:"
 timeout 20 adb shell dumpsys package $P | grep -E "READ_EXTERNAL_STORAGE|READ_MEDIA_IMAGES" | head -6
 timeout 20 adb shell appops get $P READ_EXTERNAL_STORAGE 2>&1 | head -3
 timeout 20 adb shell appops get $P LEGACY_STORAGE 2>&1 | head -3
-echo "lo que ve la app (run-as):"
-timeout 20 adb shell run-as $P content query --uri content://media/external/images/media --projection _id:_display_name:owner_package_name:is_pending 2>&1 | tail -4
+echo "detalle de las fotos en MediaStore:"
+timeout 20 adb shell content query --uri content://media/external/images/media --projection _id:owner_package_name:is_pending:is_trashed:volume_name:relative_path:mime_type 2>&1 | tail -4
 # páginas del panel (archivo nioro_box.xml); $1 = nombre de la página que va primera
 boxpages() {
   python3 - "$1" > box.xml <<'PY'

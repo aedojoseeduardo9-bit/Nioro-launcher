@@ -409,7 +409,13 @@ class SettingsActivity : Activity() {
 
         // Barra compacta
         val bar = FrameLayout(this)
-        bar.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xF2070B1A.toInt(), 0x00070B1A))
+        // fondo de la barra: casi opaco hasta debajo del título y luego se desvanece; aparece al desplazar,
+        // así el título pequeño nunca queda encima de las tarjetas que pasan por debajo
+        val barBg = GradientDrawable()
+        barBg.orientation = GradientDrawable.Orientation.TOP_BOTTOM
+        barBg.setColors(intArrayOf(0xF5070B1A.toInt(), 0xF0070B1A.toInt(), 0xD9070B1A.toInt(), 0x00070B1A), floatArrayOf(0f, 0.62f, 0.8f, 1f))
+        barBg.alpha = 0
+        bar.background = barBg
         val small = text(title, 19f, 500)
         small.alpha = 0f
         val sp = FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL)
@@ -427,8 +433,9 @@ class SettingsActivity : Activity() {
         frame.addView(bar, FrameLayout.LayoutParams(-1, dp(64f).toInt()))
 
         val relayout = {
-            (bar.layoutParams as FrameLayout.LayoutParams).height = insetTop + dp(60f).toInt()
-            bar.setPadding(0, insetTop, 0, 0)
+            (bar.layoutParams as FrameLayout.LayoutParams).height = insetTop + dp(76f).toInt()
+            // 16 dp de abajo son solo el desvanecido: el título sigue centrado en la franja de 60 dp
+            bar.setPadding(0, insetTop, 0, dp(16f).toInt())
             bar.requestLayout()
             content.setPadding(ph, 0, ph, dp(28f).toInt() + insetBottom)
         }
@@ -443,6 +450,7 @@ class SettingsActivity : Activity() {
             big.scaleX = 1f - 0.08f * t
             big.scaleY = 1f - 0.08f * t
             small.alpha = smooth(0.6f, 1f, t)
+            barBg.alpha = (255f * smooth(0.25f, 0.9f, t)).toInt().coerceIn(0, 255)
         }
         return frame
     }
