@@ -1277,6 +1277,11 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
                 vt?.recycle()
                 vt = VelocityTracker.obtain().also { it.addMovement(e) }
                 if (photoOpen) return true
+                // mientras la foto vuelve a su tarjeta todavía se ve: el toque no atraviesa a los widgets de debajo
+                if (photoP.value > 0.25f) {
+                    swallow = true
+                    return true
+                }
                 if (sheet != 0) return true
                 if (editing) {
                     editDown(x, y)
@@ -1684,7 +1689,8 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
         if (a > 0.6f) {
             val ta = ((a - 0.6f) / 0.4f).coerceIn(0f, 1f)
             val col = ((ta * 230f).toInt() shl 24) or 0x00FFFFFF
-            wd.text(c, "Toca la foto para abrirla en Fotos · fuera para cerrar", cx, photoTo.bottom + dp(30f), dp(14f), col, 500, 1)
+            // corto para que quepa también en un móvil en vertical
+            wd.text(c, "Toca para abrir en Fotos · fuera para cerrar", cx, photoTo.bottom + dp(30f), dp(13.5f), col, 500, 1)
         }
     }
 

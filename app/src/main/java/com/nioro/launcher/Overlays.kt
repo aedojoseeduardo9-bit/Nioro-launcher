@@ -151,6 +151,10 @@ class MenuView(ctx: Context) : View(ctx) {
     private val anchor = RectF()
     private var items: List<Item> = emptyList()
     private var title = ""
+    /** textos ya recortados con "…" al ancho del menú (se calculan al abrirlo, no en cada fotograma) */
+    private var titleFit = ""
+    private var labelsFit: Array<String> = emptyArray()
+    private var anyGlyph = false
     private var pressed = -1
     private var above = true
     private var headIcon: android.graphics.Bitmap? = null
@@ -198,10 +202,28 @@ class MenuView(ctx: Context) : View(ctx) {
         showing = true
         visibility = VISIBLE
         Tx.apply(text, S.TX_MENU, dp(16f), 400, 0f, 0)
+        // nombres largos (apps, opciones) se recortan con "…" en lugar de salirse del cristal
+        val base = text.textSize
+        anyGlyph = list.any { it.glyph >= 0 }
+        labelsFit = Array(list.size) { fit(Tx.str(S.TX_MENU, list[it].label), w - dp(if (anyGlyph) 54f else 20f) - dp(16f)) }
+        text.textSize = base * 0.85f
+        titleFit = fit(Tx.str(S.TX_MENU, t), w - (if (icon != null) dp(52f) else dp(20f)) - dp(16f))
+        text.textSize = base
         Mo.tune(sp, S.MO_MENU, 340f, 0.6f)
         sp.snap(0f)
         sp.to(1f)
         ticker.kick()
+    }
+
+    private fun fit(s: String, maxW: Float): String {
+        if (maxW <= 0f || text.measureText(s) <= maxW) return s
+        var lo = 0
+        var hi = s.length
+        while (lo < hi) {
+            val m = (lo + hi + 1) / 2
+            if (text.measureText(s.substring(0, m).trimEnd() + "…") <= maxW) lo = m else hi = m - 1
+        }
+        return s.substring(0, lo).trimEnd() + "…"
     }
 
     fun dismiss() {
@@ -239,7 +261,7 @@ class MenuView(ctx: Context) : View(ctx) {
         }
         text.alpha = Tx.alpha(S.TX_MENU, a * 0.67f)
         text.textSize = base * 0.85f
-        c.drawText(Tx.str(S.TX_MENU, title), tx, box.top + dp(29f), text)
+        c.drawText(titleFit, tx, box.top + dp(29f), text)
         text.textSize = base
         // resaltado redondeado que se desliza entre opciones
         if (hiA.value > 0.01f) {
@@ -247,7 +269,6 @@ class MenuView(ctx: Context) : View(ctx) {
             hi.alpha = (48 * hiA.value * a).toInt().coerceIn(0, 255)
             c.drawRoundRect(hiRect, dp(14f), dp(14f), hi)
         }
-        val anyGlyph = items.any { it.glyph >= 0 }
         for (i in items.indices) {
             // las opciones entran escalonadas, una detrás de otra
             val q = clamp01(p * 1.5f - min(i, 5) * 0.1f)
@@ -257,7 +278,7 @@ class MenuView(ctx: Context) : View(ctx) {
             text.alpha = Tx.alpha(S.TX_MENU, a * q)
             val lx = if (anyGlyph) box.left + dp(54f) else box.left + dp(20f)
             if (items[i].glyph >= 0) Glyphs.draw(c, items[i].glyph, box.left + dp(31f), top + rowH / 2f, dp(20f), Color.WHITE, a * q * 0.9f)
-            c.drawText(Tx.str(S.TX_MENU, items[i].label), lx, top + rowH / 2f + dp(6f) + Tx.dy(S.TX_MENU), text)
+            c.drawText(labelsFit.getOrElse(i) { "" }, lx, top + rowH / 2f + dp(6f) + Tx.dy(S.TX_MENU), text)
         }
         c.restore()
     }
