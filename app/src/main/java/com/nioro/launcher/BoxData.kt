@@ -982,40 +982,6 @@ object BoxData {
 
     fun currentPhoto(): Photo? = photos.getOrNull(photoIdx)
 
-    /** si la galería sale vacía, deja en el registro por qué (permiso, otra forma de preguntar, carpetas) */
-    private fun photoDiag(app: Context) {
-        val tag = "NioroBox"
-        try {
-            for (p in arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, "android.permission.READ_MEDIA_IMAGES"))
-                android.util.Log.i(tag, "permiso " + p.substringAfterLast('.') + ": " + (app.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED))
-            val ops = app.getSystemService(android.app.AppOpsManager::class.java)
-            val mode = ops?.unsafeCheckOpNoThrow("android:read_external_storage", android.os.Process.myUid(), app.packageName)
-            android.util.Log.i(tag, "appop leer almacenamiento: " + mode)
-        } catch (t: Throwable) {
-            android.util.Log.w(tag, "diag permisos", t)
-        }
-        fun count(label: String, uri: android.net.Uri, sel: String?) {
-            try {
-                val c = app.contentResolver.query(uri, arrayOf(android.provider.BaseColumns._ID), sel, null, null)
-                android.util.Log.i(tag, label + ": " + (c?.count ?: "cursor nulo"))
-                c?.close()
-            } catch (t: Throwable) {
-                android.util.Log.w(tag, label + ": error " + t)
-            }
-        }
-        count("imágenes (external_primary)", android.provider.MediaStore.Images.Media.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY), null)
-        count("archivos tipo imagen", android.provider.MediaStore.Files.getContentUri("external"), android.provider.MediaStore.Files.FileColumns.MEDIA_TYPE + "=1")
-        count("todos los archivos", android.provider.MediaStore.Files.getContentUri("external"), null)
-        try {
-            for (d in arrayOf(android.os.Environment.DIRECTORY_PICTURES, android.os.Environment.DIRECTORY_DCIM)) {
-                val f = android.os.Environment.getExternalStoragePublicDirectory(d)
-                android.util.Log.i(tag, "carpeta " + d + ": " + (f.listFiles()?.size ?: -1) + " elementos")
-            }
-        } catch (t: Throwable) {
-            android.util.Log.w(tag, "diag carpetas", t)
-        }
-    }
-
     fun refreshPhotos(ctx: Context, force: Boolean = false) {
         if (!photosOk(ctx)) {
             photos = emptyList()
@@ -1044,7 +1010,6 @@ object BoxData {
                 android.util.Log.w("NioroBox", "no se pudieron leer las fotos", t)
             }
             android.util.Log.i("NioroBox", "fotos encontradas: " + all.size)
-            if (all.isEmpty()) photoDiag(app)
             // recuerdos: fotos de un día como hoy de años anteriores (como Google Fotos)
             val cal = Calendar.getInstance()
             val m = cal.get(Calendar.MONTH)

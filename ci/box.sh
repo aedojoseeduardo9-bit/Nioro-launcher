@@ -46,6 +46,8 @@ for f in b01_inicio b03_diario; do
   timeout 20 adb shell content call --uri content://media --method scan_file --arg /sdcard/Pictures/nioro_$f.png > /dev/null 2>&1
 done
 sleep 3
+# adb push las deja "pendientes" (is_pending=1) y Android las oculta a las demás apps: se marcan como terminadas
+timeout 20 adb shell content update --uri content://media/external/images/media --bind is_pending:i:0 --where "owner_package_name=\'com.android.shell\'" 2>&1 | tail -2
 echo "fotos en MediaStore:"; timeout 20 adb shell content query --uri content://media/external/images/media --projection _id:_display_name 2>&1 | tail -3
 timeout 20 adb shell pm grant $P android.permission.READ_EXTERNAL_STORAGE
 timeout 20 adb shell pm grant $P android.permission.READ_CONTACTS
