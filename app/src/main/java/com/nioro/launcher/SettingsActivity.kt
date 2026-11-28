@@ -182,8 +182,8 @@ class SettingsActivity : Activity() {
      */
     private fun buildBox(): View = page("Nioro Box", "Tu móvil como panel de escritorio", false) { c ->
         val intro = text(
-            "Convierte el móvil en un panel para la mesa o la mesita de noche: reloj, tiempo, música, " +
-                "agenda, temporizadores, notas, atajos y más, en páginas que deslizas. " +
+            "Convierte el móvil en un panel para la mesa o la mesita de noche: reloj, tiempo, música, fotos, " +
+                "agenda, temporizadores, noticias, calculadora, atajos y más (39 widgets), en páginas que deslizas. " +
                 "Funciona solo con el móvil: sin programa en el ordenador ni otra app.",
             13.5f, 400, OneColors.SUB
         )
@@ -194,6 +194,20 @@ class SettingsActivity : Activity() {
         val k = card(c, dp(6f).toInt())
         button(k, "Abrir el panel", "Mantenlo pulsado para mover, cambiar el tamaño, añadir o quitar widgets y páginas", Glyphs.GRID) {
             Box.open(this)
+        }
+
+        sectionLabel(c, "Pantalla de inicio")
+        val kh = card(c)
+        toggle(kh, "Usar como pantalla de inicio", "Tu inicio pasa a ser el panel, estático: deslizar no te saca de él y la tecla Atrás no hace nada. " +
+            "Tus apps, en el widget de atajos («Todas»)", ScreenModes.mode() == ScreenModes.BOX) {
+            if (it) {
+                Box.prefs(this).edit().putInt("prevScreen", ScreenModes.mode()).apply()
+                S.set(S.H_SCREEN, ScreenModes.BOX.toFloat())
+                toast("Pulsa Inicio para verlo")
+            } else {
+                val prev = Box.prefs(this).getInt("prevScreen", ScreenModes.CLASSIC)
+                S.set(S.H_SCREEN, (if (prev == ScreenModes.BOX) ScreenModes.CLASSIC else prev).toFloat())
+            }
         }
 
         sectionLabel(c, "Modo Box")
@@ -213,6 +227,10 @@ class SettingsActivity : Activity() {
         var notiSub: TextView? = null
         var calSub: TextView? = null
         var locSub: TextView? = null
+        var photoSub: TextView? = null
+        var contSub: TextView? = null
+        var useSub: TextView? = null
+        val photoPerm = if (Build.VERSION.SDK_INT >= 33) android.Manifest.permission.READ_MEDIA_IMAGES else android.Manifest.permission.READ_EXTERNAL_STORAGE
         fun st(ok: Boolean, what: String) = if (ok) "Permitido · $what" else "Toca para permitirlo · $what"
         notiSub = button(k3, "Música y notificaciones", st(BoxData.notiOk(this), "ver qué suena y tus avisos"), Glyphs.INFO) {
             if (Build.VERSION.SDK_INT >= 30) tryStartAny(
@@ -229,10 +247,25 @@ class SettingsActivity : Activity() {
         locSub = button(k3, "Ubicación aproximada", st(BoxData.locOk(this), "el tiempo, el sol y las próximas horas"), Glyphs.WALLPAPER) {
             if (!BoxData.locOk(this)) requestPermissions(arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION), 43)
         }
+        divider(k3, dp(60f))
+        photoSub = button(k3, "Fotos", st(BoxData.photosOk(this), "fotos y recuerdos de un día como hoy"), Glyphs.WALLPAPER) {
+            if (!BoxData.photosOk(this)) requestPermissions(arrayOf(photoPerm), 44)
+        }
+        divider(k3, dp(60f))
+        contSub = button(k3, "Contactos", st(BoxData.contactsOk(this), "tus favoritos, a un toque"), Glyphs.INFO) {
+            if (!BoxData.contactsOk(this)) requestPermissions(arrayOf(android.Manifest.permission.READ_CONTACTS), 45)
+        }
+        divider(k3, dp(60f))
+        useSub = button(k3, "Datos de uso", st(BoxData.usageOk(this), "tiempo de pantalla de hoy"), Glyphs.CLOCK) {
+            tryStartAny(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:$packageName")), Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+        }
         pbRefresh = {
             notiSub?.text = st(BoxData.notiOk(this), "ver qué suena y tus avisos")
             calSub?.text = st(BoxData.calOk(this), "agenda y próximo evento")
             locSub?.text = st(BoxData.locOk(this), "el tiempo, el sol y las próximas horas")
+            photoSub?.text = st(BoxData.photosOk(this), "fotos y recuerdos de un día como hoy")
+            contSub?.text = st(BoxData.contactsOk(this), "tus favoritos, a un toque")
+            useSub?.text = st(BoxData.usageOk(this), "tiempo de pantalla de hoy")
         }
 
         sectionLabel(c, "Aspecto y pantalla")
@@ -242,7 +275,8 @@ class SettingsActivity : Activity() {
             "Tarjetas, fondo, color, orientación, noche, atenuado y protección OLED") { push(buildSection(bxSec)) }
 
         val credit = text("Idea y diseño inspirados en PhoneBox, de Ersin Koç (licencia MIT): github.com/ersinkoc/phonebox. " +
-            "Esta versión está hecha desde cero para Nioro. El tiempo viene de Open-Meteo (sin cuenta).", 12.5f, 400, OneColors.SUB)
+            "Esta versión está hecha desde cero para Nioro. El tiempo viene de Open-Meteo, las divisas de ExchangeRate-API y los " +
+            "titulares de Google Noticias (sin cuentas ni claves).", 12.5f, 400, OneColors.SUB)
         credit.setPadding(dp(20f).toInt(), dp(16f).toInt(), dp(20f).toInt(), 0)
         c.addView(credit)
     }

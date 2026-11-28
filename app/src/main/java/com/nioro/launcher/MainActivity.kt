@@ -23,7 +23,13 @@ class MainActivity : Activity() {
     companion object {
         /** abre el panel Nioro Box al llegar al inicio */
         const val EXTRA_BOX = "box"
+        /** abre el menú de todas las apps al llegar al inicio (desde Nioro Box) */
+        const val EXTRA_APPS = "apps"
     }
+
+    /** Nioro Box como pantalla de inicio (modo de pantalla «Nioro Box») */
+    private var boxHome: BoxView? = null
+    private var boxCtl: BoxCtl? = null
 
 
     private lateinit var root: FrameLayout
@@ -152,6 +158,8 @@ class MainActivity : Activity() {
         root.postDelayed({ CrashGuard.markStable() }, 60_000L)
         // «abrir Nioro Box» (atajo o pruebas automáticas): el inicio con la extra box=true abre el panel
         if (intent?.getBooleanExtra(EXTRA_BOX, false) == true) root.postDelayed({ if (!isDestroyed) Box.open(this) }, 400L)
+        // modo de pantalla «Nioro Box»: el panel es la pantalla de inicio
+        if (ScreenModes.mode() == ScreenModes.BOX) showBox()
         try {
             (getSystemService(Context.CAMERA_SERVICE) as android.hardware.camera2.CameraManager).registerTorchCallback(torchCb, null)
             torchReg = true
@@ -223,6 +231,8 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        boxCtl?.resume()
+        boxHome?.resume()
         overlay.hide()
         Compat.applyRefreshRate(this)
         home.resumeClock()
@@ -269,6 +279,8 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         resumed = false
+        boxHome?.pause()
+        boxCtl?.pause()
         super.onPause()
     }
 
@@ -293,6 +305,10 @@ class MainActivity : Activity() {
             root.postDelayed({ if (!isDestroyed) Box.open(this) }, 400L)
             return
         }
+        if (intent?.getBooleanExtra(EXTRA_APPS, false) == true) {
+            root.postDelayed({ if (!isDestroyed && !drawer.isOpen) drawer.open(home.launchpadX()) }, 250L)
+            return
+        }
         // Botón/gesto de inicio estando ya en el launcher. Android 10+ pausa el inicio justo antes de
         // entregarle la pulsación (aquí «resumed» ya es false), así que, como el launcher de Android, se mira
         // si su ventana tenía el foco y si no viene de otra app (BROUGHT_TO_FRONT).
@@ -304,6 +320,8 @@ class MainActivity : Activity() {
                 home.isEditing -> home.exitEdit()
                 recents.isOpen -> recents.close()
                 drawer.isOpen -> drawer.close()
+                // Nioro Box como inicio: cierra lo abierto o vuelve a su primera página
+                boxHome?.homePressed() == true -> {}
                 screen.home() -> {}
                 // modo Box: Inicio pulsado estando ya en el inicio abre el panel de escritorio
                 Box.onHomeAgain(this) -> {}
@@ -321,9 +339,62 @@ class MainActivity : Activity() {
             home.isEditing -> home.exitEdit()
             recents.isOpen -> recents.close()
             drawer.isOpen -> drawer.close()
+            // Nioro Box como inicio: Atrás solo cierra lo que tenga abierto (deslizar no saca de él)
+            boxHome != null -> boxHome?.back()
             screen.back() -> {}
             else -> home.goToFirstPage()
         }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        boxCtl?.onPermResult()
+    }
+
+    // ---------------------------------------------------------------- Nioro Box como pantalla de inicio
+    private fun showBox() {
+        if (boxHome != null) return
+        BoxData.load(this)
+        seedBoxHome()
+        val ctl = BoxCtl(this, true)
+        val v = BoxView(ctl)
+        ctl.view = v
+        ctl.onAllApps = { if (!drawer.isOpen) drawer.open(home.launchpadX()) }
+        boxCtl = ctl
+        boxHome = v
+        // encima del inicio, debajo del menú de apps, recientes y menús
+        root.addView(v, 2, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        home.visibility = View.INVISIBLE
+        ctl.applyOrientation()
+        v.requestApplyInsets()
+        if (resumed) {
+            ctl.resume()
+            v.resume()
+        }
+    }
+
+    private fun hideBox() {
+        val v = boxHome ?: return
+        v.pause()
+        boxCtl?.destroy()
+        root.removeView(v)
+        boxHome = null
+        boxCtl = null
+        home.visibility = View.VISIBLE
+        requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    }
+
+    /** la primera vez que Nioro Box hace de inicio, su primera página es «Inicio del móvil» */
+    private fun seedBoxHome() {
+        val p = Box.prefs(this)
+        if (p.getBoolean("homeSeeded", false)) return
+        val pages = Box.loadPages(this)
+        val t = Box.TEMPLATES.firstOrNull { it.name == "Inicio del móvil" }
+        if (t != null && pages.none { it.name == t.name }) {
+            pages.add(0, t.build())
+            Box.savePages(this, pages)
+        }
+        p.edit().putBoolean("homeSeeded", true).apply()
     }
 
     // ---------------------------------------------------------------- Fondo (desenfoque)
@@ -540,6 +611,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        boxCtl?.destroy()
         if (torchReg) try {
             (getSystemService(Context.CAMERA_SERVICE) as android.hardware.camera2.CameraManager).unregisterTorchCallback(torchCb)
         } catch (t: Throwable) {
@@ -740,6 +812,7 @@ class MainActivity : Activity() {
             screen.apply(m)
             home.refreshStyle()
         }
+        if (m == ScreenModes.BOX) showBox() else hideBox()
     }
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {

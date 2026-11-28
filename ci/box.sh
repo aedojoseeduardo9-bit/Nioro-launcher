@@ -34,3 +34,54 @@ timeout 20 adb shell input swipe 950 1200 100 1200 250; shot b13_vertical_diario
 back
 echo "-- cierres de Nioro (Box)"
 adb logcat -d -s AndroidRuntime:E | grep -A30 "FATAL EXCEPTION" | head -60
+
+# ---------------------------------------------------------------- widgets nuevos y Nioro Box como pantalla de inicio
+echo "== Nioro Box: widgets nuevos"
+for f in b01_inicio b03_diario; do
+  timeout 20 adb push shots/$f.png /sdcard/Pictures/nioro_$f.png > /dev/null 2>&1
+  timeout 20 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/nioro_$f.png > /dev/null 2>&1
+done
+timeout 20 adb shell pm grant $P android.permission.READ_EXTERNAL_STORAGE
+timeout 20 adb shell pm grant $P android.permission.READ_CONTACTS
+# páginas del panel (archivo nioro_box.xml); $1 = "inicio" pone «Inicio del móvil» la primera
+boxpages() {
+  python3 - "$1" > box.xml <<'PY'
+import json, sys
+from xml.sax.saxutils import escape
+pages = [
+ {"n": "Herramientas", "i": [["calc",0,0,3,6],["toggles",3,0,9,2],["search",3,2,9,1],["screentime",3,3,5,3],["currency",8,3,4,3]]},
+ {"n": "Recuerdos", "i": [["photos",0,0,6,6],["countdown",6,0,3,3],["habits",9,0,3,3],["contacts",6,3,6,3]]},
+ {"n": "Noticias", "i": [["news",0,0,7,6],["weather",7,0,5,2],["currency",7,2,5,4]]},
+ {"n": "Inicio del móvil", "i": [["clock",0,0,6,2],["photos",6,0,6,3],["search",0,2,6,1],["apps",0,3,6,3],["contacts",6,3,6,3]]},
+]
+if sys.argv[1] == "inicio":
+    pages = pages[3:] + pages[:3]
+print("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>")
+print("<map>")
+print('    <string name="pages">%s</string>' % escape(json.dumps(pages, ensure_ascii=False)))
+print('    <boolean name="homeSeeded" value="true" />')
+print("</map>")
+PY
+  timeout 30 adb push box.xml /data/local/tmp/nb.xml > /dev/null 2>&1
+  timeout 30 adb shell "chmod 644 /data/local/tmp/nb.xml; run-as $P cp /data/local/tmp/nb.xml shared_prefs/nioro_box.xml"
+}
+SVALS="$B" prefs 0; boxpages panel
+timeout 60 adb shell am start -W -n $P/.MainActivity --ez box true > /dev/null 2>&1; sleep 12
+shot bn01_herramientas 2
+bnext; shot bn02_recuerdos 4
+# la foto: un toque la amplía; otro, la abre en la galería
+timeout 20 adb shell input tap 600 540; shot bn03_foto_ampliada 2
+timeout 20 adb shell input tap 1170 500; shot bn04_abre_galeria 4
+back; sleep 2
+bnext; shot bn05_noticias 6
+echo "-- cierres (widgets nuevos)"
+adb logcat -d -s AndroidRuntime:E | grep -A30 "FATAL EXCEPTION" | head -60
+
+echo "== Nioro Box como pantalla de inicio"
+SVALS="$B,home.screen=7" prefs 0; boxpages inicio; start; sleep 4
+shot bh01_inicio_box 1
+back; shot bh02_tras_atras 2
+timeout 20 adb shell input swipe 950 1200 100 1200 250; shot bh03_pagina2 3
+timeout 20 adb shell input keyevent 3; sleep 3; shot bh04_tecla_inicio 1
+echo "-- cierres (Box como inicio)"
+adb logcat -d -s AndroidRuntime:E | grep -A30 "FATAL EXCEPTION" | head -60

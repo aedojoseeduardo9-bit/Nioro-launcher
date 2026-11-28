@@ -6,6 +6,7 @@ import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -65,6 +66,24 @@ class BoxWidgets(private val v: BoxView) {
         const val A_STORAGE = 36
         const val A_NET = 37
         const val A_CALENDAR = 38
+        const val A_PHOTO = 39
+        const val A_PERM_PHOTOS = 40
+        const val A_CONTACT = 41
+        const val A_PERM_CONTACTS = 42
+        const val A_SEARCH = 43
+        const val A_VOICE = 44
+        const val A_TOGGLE = 45
+        const val A_PERM_USAGE = 46
+        const val A_CD_EDIT = 47
+        const val A_HABIT = 48
+        const val A_HABITS_EDIT = 49
+        const val A_CALC = 50
+        const val A_FX_EDIT = 51
+        const val A_FX_REFRESH = 52
+        const val A_NEWS = 53
+        const val A_NEWS_REFRESH = 54
+        const val A_ALL_APPS = 55
+        const val A_USAGE_REFRESH = 56
 
         val TIMER_PRESETS = intArrayOf(1, 3, 5, 10, 15, 25)
         private val TIMER_LABELS = arrayOf("1 min", "3 min", "5 min", "10 min", "15 min", "25 min")
@@ -523,6 +542,16 @@ class BoxWidgets(private val v: BoxView) {
             "quote" -> quote(c, r, k)
             "breathe" -> breathe(c, r, k)
             "apps" -> apps(c, r)
+            "photos" -> photos(c, r, k)
+            "contacts" -> contacts(c, r, k)
+            "search" -> search(c, r)
+            "toggles" -> toggles(c, r, k)
+            "screentime" -> screentime(c, r, k)
+            "countdown" -> countdown(c, r, k)
+            "habits" -> habits(c, r, k)
+            "calc" -> calc(c, r, k)
+            "currency" -> currency(c, r, k)
+            "news" -> news(c, r, k)
         }
         c.restore()
     }
@@ -1648,7 +1677,7 @@ class BoxWidgets(private val v: BoxView) {
     private fun apps(c: Canvas, r: RectF) {
         val p = v.pad
         val keys = BoxData.appKeys
-        val n = keys.size + 1
+        val n = keys.size + 2
         val gap = dp(8f) * v.ts
         val w = r.width() - p * 2
         val h = r.height() - p * 2
@@ -1676,6 +1705,18 @@ class BoxWidgets(private val v: BoxView) {
             val t = oy + row * (side + gap)
             r1.set(l, t, l + side, t + side)
             if (i == keys.size) {
+                // todas las apps (el menú de apps de Nioro)
+                fill.color = 0x12FFFFFF
+                c.drawRoundRect(r1, side * 0.2f, side * 0.2f, fill)
+                fill.color = v.textMain
+                val g = side * 0.1f
+                val icy = if (labels) r1.top + side * 0.42f else r1.centerY()
+                for (gy in -1..1) for (gx in -1..1) c.drawCircle(r1.centerX() + gx * g * 1.6f, icy + gy * g * 1.6f, g * 0.45f, fill)
+                if (labels) text(c, fit("Todas", side - lsz, lsz, 500), r1.centerX(), r1.bottom - side * 0.12f, lsz, v.textSub, 500, 1)
+                v.hit(r1, A_ALL_APPS)
+                continue
+            }
+            if (i == keys.size + 1) {
                 // la tecla «+» para elegir las apps
                 stroke.color = 0x40FFFFFF
                 stroke.strokeWidth = dp(1.5f)
@@ -1697,6 +1738,502 @@ class BoxWidgets(private val v: BoxView) {
             }
             if (labels && e != null) text(c, fit(e.label, side - lsz, lsz, 500), r1.centerX(), r1.bottom - side * 0.12f, lsz, v.textSub, 500, 1)
             v.hit(r1, A_APP, i)
+        }
+    }
+
+    // ================================================================ Segunda tanda: fotos, personas, herramientas e internet
+    private val srcR = Rect()
+    private val shadeM = Matrix()
+    private var shade: LinearGradient? = null
+    private val fxFmt = java.text.NumberFormat.getNumberInstance(java.util.Locale("es", "ES"))
+
+    /** "hace 5 min", "hace 3 h", "hace 2 días" */
+    private fun agoLong(t: Long): String {
+        val m = (v.now - t) / 60_000L
+        return when {
+            t <= 0L -> ""
+            m < 1 -> "ahora"
+            m < 60 -> "hace $m min"
+            m < 24 * 60 -> "hace " + (m / 60) + " h"
+            else -> "hace " + (m / (24 * 60)) + if (m / (24 * 60) == 1L) " día" else " días"
+        }
+    }
+
+    /** recorte centrado: la parte de [b] que llena [dst] sin deformarse */
+    private fun centerCrop(b: Bitmap, dst: RectF) {
+        val bw = b.width.toFloat()
+        val bh = b.height.toFloat()
+        val s = max(dst.width() / bw, dst.height() / bh)
+        val w = dst.width() / s
+        val h = dst.height() / s
+        val l = ((bw - w) / 2f).toInt()
+        val t = ((bh - h) / 2f).toInt()
+        srcR.set(l, t, l + w.toInt(), t + h.toInt())
+    }
+
+    private fun photos(c: Canvas, r: RectF, k: Box.Kind) {
+        if (!v.photosOk) {
+            needs(c, r, k, "FOTOS", "Toca para permitir tus fotos y ver recuerdos de un día como hoy", A_PERM_PHOTOS)
+            return
+        }
+        val b = BoxData.photoBmp
+        val p = BoxData.currentPhoto()
+        if (b == null || p == null || BoxData.photoBmpId != p.id) {
+            needs(c, r, k, "FOTOS", if (BoxData.photoState == 3) "No hay fotos en el móvil" else "Cargando fotos…", A_NONE)
+            return
+        }
+        val rad = max(v.radius, dp(8f))
+        c.save()
+        path.reset()
+        path.addRoundRect(r, rad, rad, Path.Direction.CW)
+        c.clipPath(path)
+        centerCrop(b, r)
+        c.drawBitmap(b, srcR, r, bmp)
+        // sombra abajo para que se lea la fecha
+        val sh = shade ?: LinearGradient(0f, 0f, 0f, 1f, 0x00000000, 0xB0000000.toInt(), Shader.TileMode.CLAMP).also { shade = it }
+        val hh = r.height() * 0.42f
+        shadeM.setScale(1f, hh)
+        shadeM.postTranslate(0f, r.bottom - hh)
+        sh.setLocalMatrix(shadeM)
+        fill.shader = sh
+        c.drawRect(r.left, r.bottom - hh, r.right, r.bottom, fill)
+        fill.shader = null
+        mcal.timeInMillis = p.taken
+        val y = mcal.get(Calendar.YEAR)
+        val date = mcal.get(Calendar.DAY_OF_MONTH).toString() + " de " + MONTHS[mcal.get(Calendar.MONTH)] + " de " + y
+        val sz = dp(12.5f) * v.ts
+        val pp = v.pad
+        if (BoxData.photoMemories) {
+            val yrs = v.cal.get(Calendar.YEAR) - y
+            text(c, if (yrs == 1) "Hace 1 año" else "Hace $yrs años", r.left + pp, r.bottom - pp - sz * 1.35f, sz * 1.3f, 0xFFFFFFFF.toInt(), 700)
+            text(c, fit(date, r.width() - pp * 2, sz, 400), r.left + pp, r.bottom - pp, sz, 0xD9FFFFFF.toInt())
+        } else {
+            text(c, fit(date, r.width() - pp * 2, sz, 500), r.left + pp, r.bottom - pp, sz, 0xE6FFFFFF.toInt(), 500)
+        }
+        c.restore()
+        v.hit(r, A_PHOTO)
+    }
+
+    private fun contacts(c: Canvas, r: RectF, k: Box.Kind) {
+        if (!v.contactsOk) {
+            needs(c, r, k, "FAVORITOS", "Toca para permitir los contactos y llamar a tus favoritos con un toque", A_PERM_CONTACTS)
+            return
+        }
+        val list = BoxData.contacts
+        val top = title(c, r, "FAVORITOS", k.color)
+        val p = v.pad
+        if (list.isEmpty()) {
+            val msg = if (BoxData.contactsLoaded) "Marca contactos con la estrella ★ en tu app de Contactos" else "Cargando…"
+            val sz = dp(12.5f) * v.ts
+            var yy = (top + r.bottom) / 2f
+            for (l in wrap(msg, r.width() - p * 2, sz, 400, 3)) {
+                text(c, l, r.centerX(), yy, sz, v.textSub, 400, 1)
+                yy += sz * 1.35f
+            }
+            return
+        }
+        val n = list.size
+        val w = r.width() - p * 2
+        val h = r.bottom - p * 0.5f - top
+        val lsz = dp(11f) * v.ts
+        var best = 0f
+        var bestRows = 1
+        for (rows in 1..4) {
+            val cols = (n + rows - 1) / rows
+            val d = min(w / cols * 0.78f, h / rows - lsz * 1.8f)
+            if (d > best) {
+                best = d
+                bestRows = rows
+            }
+        }
+        val rows = bestRows
+        val cols = (n + rows - 1) / rows
+        val cw = w / cols
+        val chh = h / rows
+        val d = best.coerceAtLeast(dp(20f))
+        for ((i, ct) in list.withIndex()) {
+            val col = i % cols
+            val row = i / cols
+            val cx = r.left + p + cw * (col + 0.5f)
+            val cy = top + chh * row + (chh - lsz * 1.6f) / 2f
+            val rad = d / 2f
+            val ph = ct.photo
+            if (ph != null) {
+                c.save()
+                path.reset()
+                path.addCircle(cx, cy, rad, Path.Direction.CW)
+                c.clipPath(path)
+                r2.set(cx - rad, cy - rad, cx + rad, cy + rad)
+                centerCrop(ph, r2)
+                c.drawBitmap(ph, srcR, r2, bmp)
+                c.restore()
+            } else {
+                fill.color = blend(k.color, 0xFF1A1524.toInt(), 0.55f - (i % 3) * 0.12f)
+                c.drawCircle(cx, cy, rad, fill)
+                val ini = ct.name.trim().take(1).uppercase()
+                text(c, ini, cx, cy + rad * 0.32f, rad * 0.9f, 0xFFFFFFFF.toInt(), 500, 1)
+            }
+            text(c, fit(ct.name.substringBefore(' '), cw - lsz * 0.4f, lsz, 500), cx, cy + rad + lsz * 1.35f, lsz, v.textSub, 500, 1)
+            v.hit(cx - cw / 2f, cy - rad, cx + cw / 2f, cy + rad + lsz * 1.6f, A_CONTACT, i)
+        }
+    }
+
+    private fun search(c: Canvas, r: RectF) {
+        val p = v.pad * 0.7f
+        val h = min(r.height() - p * 2f, dp(50f) * v.ts).coerceAtLeast(dp(30f))
+        r1.set(r.left + p, r.centerY() - h / 2f, r.right - p, r.centerY() + h / 2f)
+        fill.color = 0x24FFFFFF
+        c.drawRoundRect(r1, h / 2f, h / 2f, fill)
+        val gs = h * 0.36f
+        val gx = r1.left + h * 0.55f
+        stroke.color = v.textMain
+        stroke.strokeWidth = gs * 0.16f
+        c.drawCircle(gx - gs * 0.08f, r1.centerY() - gs * 0.08f, gs * 0.36f, stroke)
+        c.drawLine(gx + gs * 0.18f, r1.centerY() + gs * 0.18f, gx + gs * 0.42f, r1.centerY() + gs * 0.42f, stroke)
+        val sz = min(h * 0.36f, dp(15f) * v.ts)
+        val mx = r1.right - h * 0.55f
+        text(c, fit("Buscar en Google", mx - gx - h * 0.9f, sz, 400), gx + h * 0.45f, r1.centerY() + sz * 0.36f, sz, v.textSub)
+        // micrófono
+        val ms = h * 0.34f
+        stroke.color = v.accent
+        stroke.strokeWidth = ms * 0.14f
+        r2.set(mx - ms * 0.2f, r1.centerY() - ms * 0.5f, mx + ms * 0.2f, r1.centerY() + ms * 0.1f)
+        fill.color = v.accent
+        c.drawRoundRect(r2, ms * 0.2f, ms * 0.2f, fill)
+        r2.set(mx - ms * 0.38f, r1.centerY() - ms * 0.3f, mx + ms * 0.38f, r1.centerY() + ms * 0.28f)
+        c.drawArc(r2, 0f, 180f, false, stroke)
+        c.drawLine(mx, r1.centerY() + ms * 0.28f, mx, r1.centerY() + ms * 0.5f, stroke)
+        v.hit(r, A_SEARCH)
+        v.hit(mx - h * 0.6f, r1.top, r1.right, r1.bottom, A_VOICE)
+    }
+
+    private val TOGGLE_NAMES = arrayOf("Linterna", "Wi-Fi", "Internet", "Bluetooth", "Sonido", "Volumen")
+
+    /** iconos de los interruptores: 0 linterna, 1 wifi, 2 internet, 3 bluetooth, 4 sonido/vibrar, 5 volumen */
+    private fun ticon(c: Canvas, kind: Int, cx: Float, cy: Float, s: Float, color: Int, alt: Boolean) {
+        stroke.color = color
+        fill.color = color
+        stroke.strokeWidth = s * 0.09f
+        path.reset()
+        when (kind) {
+            0 -> {
+                r1.set(cx - s * 0.11f, cy - s * 0.02f, cx + s * 0.11f, cy + s * 0.42f)
+                c.drawRoundRect(r1, s * 0.04f, s * 0.04f, stroke)
+                path.moveTo(cx - s * 0.22f, cy - s * 0.3f)
+                path.lineTo(cx + s * 0.22f, cy - s * 0.3f)
+                path.lineTo(cx + s * 0.11f, cy - s * 0.02f)
+                path.lineTo(cx - s * 0.11f, cy - s * 0.02f)
+                path.close()
+                if (alt) c.drawPath(path, fill) else c.drawPath(path, stroke)
+                if (alt) for (i in -1..1) c.drawLine(cx + i * s * 0.16f, cy - s * 0.4f, cx + i * s * 0.24f, cy - s * 0.5f, stroke)
+            }
+            1 -> {
+                val by = cy + s * 0.3f
+                for (i in 1..3) {
+                    val rr = s * 0.17f * i
+                    r1.set(cx - rr, by - rr, cx + rr, by + rr)
+                    c.drawArc(r1, 225f, 90f, false, stroke)
+                }
+                c.drawCircle(cx, by - s * 0.02f, s * 0.05f, fill)
+            }
+            2 -> for (i in 0 until 4) {
+                val x = cx - s * 0.27f + i * s * 0.18f
+                val hh = s * (0.15f + i * 0.13f)
+                r1.set(x - s * 0.055f, cy + s * 0.3f - hh, x + s * 0.055f, cy + s * 0.3f)
+                c.drawRoundRect(r1, s * 0.03f, s * 0.03f, fill)
+            }
+            3 -> {
+                path.moveTo(cx - s * 0.2f, cy - s * 0.18f)
+                path.lineTo(cx + s * 0.2f, cy + s * 0.18f)
+                path.lineTo(cx, cy + s * 0.38f)
+                path.lineTo(cx, cy - s * 0.38f)
+                path.lineTo(cx + s * 0.2f, cy - s * 0.18f)
+                path.lineTo(cx - s * 0.2f, cy + s * 0.18f)
+                c.drawPath(path, stroke)
+            }
+            4 -> if (!alt) {
+                r1.set(cx - s * 0.24f, cy - s * 0.32f, cx + s * 0.24f, cy + s * 0.16f)
+                c.drawArc(r1, 180f, 180f, false, stroke)
+                c.drawLine(cx - s * 0.24f, cy - s * 0.08f, cx - s * 0.3f, cy + s * 0.2f, stroke)
+                c.drawLine(cx + s * 0.24f, cy - s * 0.08f, cx + s * 0.3f, cy + s * 0.2f, stroke)
+                c.drawLine(cx - s * 0.32f, cy + s * 0.2f, cx + s * 0.32f, cy + s * 0.2f, stroke)
+                c.drawCircle(cx, cy + s * 0.3f, s * 0.06f, fill)
+            } else {
+                r1.set(cx - s * 0.14f, cy - s * 0.3f, cx + s * 0.14f, cy + s * 0.3f)
+                c.drawRoundRect(r1, s * 0.05f, s * 0.05f, stroke)
+                c.drawLine(cx - s * 0.28f, cy - s * 0.14f, cx - s * 0.28f, cy + s * 0.14f, stroke)
+                c.drawLine(cx + s * 0.28f, cy - s * 0.14f, cx + s * 0.28f, cy + s * 0.14f, stroke)
+            }
+            else -> {
+                path.moveTo(cx - s * 0.3f, cy - s * 0.1f)
+                path.lineTo(cx - s * 0.16f, cy - s * 0.1f)
+                path.lineTo(cx + s * 0.02f, cy - s * 0.28f)
+                path.lineTo(cx + s * 0.02f, cy + s * 0.28f)
+                path.lineTo(cx - s * 0.16f, cy + s * 0.1f)
+                path.lineTo(cx - s * 0.3f, cy + s * 0.1f)
+                path.close()
+                c.drawPath(path, fill)
+                r1.set(cx - s * 0.06f, cy - s * 0.2f, cx + s * 0.22f, cy + s * 0.2f)
+                c.drawArc(r1, -50f, 100f, false, stroke)
+                r1.set(cx - s * 0.12f, cy - s * 0.34f, cx + s * 0.36f, cy + s * 0.34f)
+                c.drawArc(r1, -50f, 100f, false, stroke)
+            }
+        }
+    }
+
+    private fun toggles(c: Canvas, r: RectF, k: Box.Kind) {
+        val top = title(c, r, "INTERRUPTORES", k.color)
+        val p = v.pad
+        val n = TOGGLE_NAMES.size
+        val w = r.width() - p * 2
+        val h = r.bottom - p * 0.5f - top
+        val cols = if (w > h * 2.2f) 6 else 3
+        val rows = (n + cols - 1) / cols
+        val cw = w / cols
+        val chh = h / rows
+        val lsz = dp(10.5f) * v.ts
+        val labels = chh > lsz * 4.2f
+        val rad = min(cw * 0.36f, (chh - (if (labels) lsz * 1.8f else 0f)) * 0.42f).coerceAtLeast(dp(12f))
+        for (i in 0 until n) {
+            val col = i % cols
+            val row = i / cols
+            val cx = r.left + p + cw * (col + 0.5f)
+            val cy = top + chh * row + (chh - (if (labels) lsz * 1.6f else 0f)) / 2f
+            val on = when (i) {
+                0 -> BoxData.torchOn
+                1 -> v.wifiOn
+                4 -> !v.ringerNormal
+                else -> false
+            }
+            fill.color = if (on) v.accent else 0x1CFFFFFF
+            c.drawCircle(cx, cy, rad, fill)
+            ticon(c, i, cx, cy, rad * 1.2f, if (on) 0xFFFFFFFF.toInt() else v.textMain, if (i == 0) on else i == 4 && on)
+            if (labels) {
+                val name = if (i == 4 && on) "Vibrar" else TOGGLE_NAMES[i]
+                text(c, fit(name, cw - lsz * 0.3f, lsz, 500), cx, cy + rad + lsz * 1.4f, lsz, v.textSub, 500, 1)
+            }
+            v.hit(cx - cw / 2f, cy - rad * 1.2f, cx + cw / 2f, cy + rad + lsz * 1.6f, A_TOGGLE, i)
+        }
+    }
+
+    private fun screentime(c: Canvas, r: RectF, k: Box.Kind) {
+        if (!v.usageOk) {
+            needs(c, r, k, "TIEMPO DE PANTALLA", "Toca para permitir el acceso a los datos de uso y ver cuánto usas el móvil hoy", A_PERM_USAGE)
+            return
+        }
+        val top = title(c, r, "TIEMPO DE PANTALLA", k.color, "hoy")
+        v.hit(r, A_USAGE_REFRESH)
+        val p = v.pad
+        if (!BoxData.usageLoaded) {
+            text(c, "Calculando…", r.centerX(), (top + r.bottom) / 2f, dp(13f) * v.ts, v.textSub, 400, 1)
+            return
+        }
+        val big = min(dp(30f) * v.ts, (r.bottom - top) * 0.3f)
+        var y = top + big * 1.05f
+        text(c, fit(span(BoxData.usageTotal), r.width() - p * 2, big, 300), r.left + p, y, big, v.textMain, 300)
+        val list = BoxData.usageTop
+        val sz = dp(11.5f) * v.ts
+        val rowH = sz * 2.3f
+        y += sz * 0.9f
+        val mx = list.firstOrNull()?.ms ?: 1L
+        for (u in list) {
+            if (y + rowH > r.bottom - p * 0.3f) break
+            val e = AppRepo.firstOfPackage(u.pkg)
+            val ic = sz * 1.5f
+            r2.set(r.left + p, y + (rowH - ic) / 2f, r.left + p + ic, y + (rowH + ic) / 2f)
+            val b = e?.icon
+            if (b != null) c.drawBitmap(b, null, r2, bmp) else {
+                fill.color = k.color
+                c.drawCircle(r2.centerX(), r2.centerY(), ic * 0.4f, fill)
+            }
+            val tx = r2.right + p * 0.5f
+            val tm = span(u.ms)
+            val tw = measure(tm, sz, 500)
+            text(c, tm, r.right - p, y + rowH * 0.45f, sz, v.textSub, 500, 2)
+            text(c, fit(e?.label ?: u.pkg.substringAfterLast('.'), r.right - p - tw - sz - tx, sz, 500), tx, y + rowH * 0.45f, sz, v.textMain, 500)
+            bar(c, tx, y + rowH * 0.62f, r.right - p, sz * 0.32f, u.ms.toFloat() / mx, k.color)
+            y += rowH
+        }
+    }
+
+    private fun countdown(c: Canvas, r: RectF, k: Box.Kind) {
+        val top = title(c, r, "CUENTA ATRÁS", k.color)
+        val p = v.pad
+        val target = BoxData.cdTarget(v.now)
+        val d = dayIndex(target, TimeZone.getDefault()) - dayIndex(v.now, TimeZone.getDefault())
+        val h = r.bottom - p - top
+        val name = BoxData.cdName
+        val sz = dp(13f) * v.ts
+        val big = min(h * 0.46f, dp(54f) * v.ts)
+        val cy = top + (h - sz * 2.6f) / 2f + big * 0.36f
+        when {
+            d > 0 -> {
+                val num = d.toString()
+                val bs = fitSize(num, r.width() * 0.6f, big, 300)
+                val w = text(c, num, r.left + p, cy, bs, k.color, 300)
+                text(c, if (d == 1L) "día" else "días", r.left + p + w + sz * 0.4f, cy, sz * 1.2f, v.textSub, 500)
+                text(c, fit("para $name", r.width() - p * 2, sz, 600), r.left + p, cy + sz * 1.7f, sz, v.textMain, 600)
+            }
+            d == 0L -> {
+                text(c, "¡Hoy!", r.left + p, cy, fitSize("¡Hoy!", r.width() - p * 2, big, 500), k.color, 500)
+                text(c, fit(name, r.width() - p * 2, sz, 600), r.left + p, cy + sz * 1.7f, sz, v.textMain, 600)
+            }
+            else -> {
+                text(c, fit("Hace " + (-d) + if (d == -1L) " día" else " días", r.width() - p * 2, sz * 1.6f, 400), r.left + p, cy, sz * 1.6f, v.textSub, 400)
+                text(c, fit(name, r.width() - p * 2, sz, 600), r.left + p, cy + sz * 1.7f, sz, v.textMain, 600)
+            }
+        }
+        mcal.timeInMillis = target
+        val ds = DOW_LONG[dow(mcal)].lowercase() + " " + mcal.get(Calendar.DAY_OF_MONTH) + " de " + MONTHS[mcal.get(Calendar.MONTH)]
+        text(c, fit(ds, r.width() - p * 2, sz * 0.9f, 400), r.left + p, cy + sz * 3f, sz * 0.9f, v.textDim)
+        v.hit(r, A_CD_EDIT)
+    }
+
+    private fun habits(c: Canvas, r: RectF, k: Box.Kind) {
+        val top = title(c, r, "HÁBITOS", k.color, "7 días")
+        v.hit(r.left, r.top, r.right, top, A_HABITS_EDIT)
+        val p = v.pad
+        val sz = dp(12.5f) * v.ts
+        val list = BoxData.habits
+        if (list.isEmpty()) {
+            text(c, "+ Añade tus hábitos", r.left + p, top + sz * 1.6f, sz, v.textDim, 500)
+            v.hit(r, A_HABITS_EDIT)
+            return
+        }
+        val rowH = ((r.bottom - p * 0.4f - top) / list.size).coerceAtMost(sz * 3.2f)
+        val dot = min(sz * 0.34f, (r.width() * 0.5f) / 7f * 0.34f)
+        val gap = dot * 2.7f
+        var y = top + p * 0.2f
+        for ((i, name) in list.withIndex()) {
+            if (y + rowH * 0.8f > r.bottom) break
+            val cy = y + rowH / 2f
+            r1.set(r.left + p * 0.5f, y + rowH * 0.06f, r.right - p * 0.5f, y + rowH * 0.94f)
+            fill.color = 0x0AFFFFFF
+            c.drawRoundRect(r1, sz * 0.5f, sz * 0.5f, fill)
+            // los últimos 7 días, hoy a la derecha
+            val dotsW = gap * 6f + dot * 2f
+            val dx0 = r.right - p - dotsW + dot
+            for (dd in 0 until 7) {
+                mcal.timeInMillis = v.now
+                mcal.add(Calendar.DAY_OF_MONTH, dd - 6)
+                val done = BoxData.habitDone(i, BoxData.dayKeyOf(mcal))
+                val x = dx0 + dd * gap
+                if (done) {
+                    fill.color = k.color
+                    c.drawCircle(x, cy, dot, fill)
+                } else {
+                    stroke.color = if (dd == 6) v.textSub else 0x40FFFFFF
+                    stroke.strokeWidth = dp(1.4f)
+                    c.drawCircle(x, cy, dot * 0.85f, stroke)
+                }
+            }
+            val st = BoxData.streak(i)
+            val nameW = r.right - p - dotsW - (r.left + p) - sz
+            val twoLines = rowH > sz * 2.6f
+            text(c, fit(name, nameW, sz, 600), r.left + p, if (twoLines) cy - sz * 0.15f else cy + sz * 0.36f, sz, v.textMain, 600)
+            if (twoLines) text(c, fit(if (st > 0) "racha de $st " + (if (st == 1) "día" else "días") else "sin racha", nameW, sz * 0.82f, 500),
+                r.left + p, cy + sz * 1.05f, sz * 0.82f, if (st > 0) k.color else v.textDim, 500)
+            v.hit(r1, A_HABIT, i)
+            y += rowH
+        }
+    }
+
+    private fun calc(c: Canvas, r: RectF, k: Box.Kind) {
+        val p = v.pad * 0.8f
+        val dispH = r.height() * 0.24f
+        val esz = dp(11f) * v.ts
+        text(c, fit(BoxData.calcExpr, r.width() - p * 2, esz, 400), r.right - p, r.top + p + esz, esz, v.textDim, 400, 2)
+        val big = fitSize(BoxData.calcText, r.width() - p * 2, min(dispH * 0.6f, dp(40f) * v.ts), 300)
+        text(c, BoxData.calcText, r.right - p, r.top + dispH - p * 0.2f, big, v.textMain, 300, 2)
+        val keys = BoxData.CALC_KEYS
+        val g = dp(5f) * v.ts
+        val kw = (r.width() - p * 2 - g * 3) / 4f
+        val kh = (r.bottom - p - (r.top + dispH + p * 0.4f) - g * 4) / 5f
+        val ksz = min(kh * 0.42f, kw * 0.36f)
+        for (i in keys.indices) {
+            val col = i % 4
+            val row = i / 4
+            val l = r.left + p + col * (kw + g)
+            val t = r.top + dispH + p * 0.4f + row * (kh + g)
+            r1.set(l, t, l + kw, t + kh)
+            val op = col == 3 || i < 3
+            fill.color = when {
+                keys[i] == "=" -> v.accent
+                col == 3 -> (k.color and 0x00FFFFFF) or 0x30000000
+                i < 3 -> 0x24FFFFFF
+                else -> 0x12FFFFFF
+            }
+            c.drawRoundRect(r1, min(kh, kw) * 0.3f, min(kh, kw) * 0.3f, fill)
+            val col2 = if (keys[i] == "=") 0xFFFFFFFF.toInt() else if (col == 3) k.color else v.textMain
+            text(c, keys[i], r1.centerX(), r1.centerY() + ksz * 0.36f, ksz, col2, if (op) 500 else 400, 1)
+            v.hit(r1, A_CALC, i)
+        }
+    }
+
+    private fun fxNum(x: Double): String {
+        fxFmt.maximumFractionDigits = if (x >= 1000) 0 else if (x >= 10) 2 else 4
+        fxFmt.minimumFractionDigits = if (x >= 1000) 0 else 2
+        return fxFmt.format(x)
+    }
+
+    private fun currency(c: Canvas, r: RectF, k: Box.Kind) {
+        val local = BoxData.localCurrency()
+        if (BoxData.fxState != 2) {
+            needs(c, r, k, "DIVISAS", if (BoxData.fxState == 3) "Sin conexión · toca para reintentar" else "Cargando…", A_FX_REFRESH)
+            return
+        }
+        val top = title(c, r, "DIVISAS", k.color, "en $local")
+        v.hit(r, A_FX_EDIT)
+        val p = v.pad
+        val sz = dp(13f) * v.ts
+        val list = BoxData.fxShow
+        if (list.isEmpty()) {
+            text(c, "Toca para elegir divisas", r.left + p, top + sz * 1.6f, sz, v.textDim)
+            return
+        }
+        val foot = sz * 1.8f
+        val rowH = ((r.bottom - p * 0.4f - top - foot) / list.size).coerceAtMost(sz * 2.8f)
+        var y = top + rowH * 0.5f
+        for (code in list) {
+            if (y + rowH * 0.4f > r.bottom - foot) break
+            val value = BoxData.fxValue(code, local)
+            text(c, "1 $code", r.left + p, y + sz * 0.36f, sz, v.textSub, 500)
+            val vs = if (value == null) "—" else fxNum(value)
+            val uw = text(c, local, r.right - p, y + sz * 0.36f, sz * 0.8f, v.textDim, 500, 2)
+            val bs = fitSize(vs, r.width() * 0.55f, sz * 1.5f, 400)
+            text(c, vs, r.right - p - uw - sz * 0.3f, y + sz * 0.45f, bs, v.textMain, 400, 2)
+            y += rowH
+        }
+        text(c, fit("ExchangeRate-API · " + agoLong(BoxData.fxTime), r.width() - p * 2, sz * 0.75f, 400), r.left + p, r.bottom - p * 0.7f, sz * 0.75f, v.textDim)
+    }
+
+    private fun news(c: Canvas, r: RectF, k: Box.Kind) {
+        if (BoxData.newsState != 2 || BoxData.news.isEmpty()) {
+            needs(c, r, k, "NOTICIAS", if (BoxData.newsState == 3) "Sin conexión · toca para reintentar" else "Cargando titulares…", A_NEWS_REFRESH)
+            return
+        }
+        val top = title(c, r, "NOTICIAS", k.color, "Google Noticias")
+        val p = v.pad
+        val sz = dp(13f) * v.ts
+        var y = top + p * 0.2f
+        for ((i, n) in BoxData.news.withIndex()) {
+            val lines = wrap(n.title, r.width() - p * 2, sz, 600, 2)
+            val h = lines.size * sz * 1.3f + sz * 1.5f
+            if (y + h > r.bottom - p * 0.3f) break
+            var ly = y + sz
+            for (l in lines) {
+                text(c, l, r.left + p, ly, sz, v.textMain, 600)
+                ly += sz * 1.3f
+            }
+            val meta = n.source + (if (n.time > 0L) " · " + agoLong(n.time) else "")
+            text(c, fit(meta, r.width() - p * 2, sz * 0.82f, 400), r.left + p, ly + sz * 0.05f, sz * 0.82f, v.textDim)
+            v.hit(r.left, y, r.right, y + h, A_NEWS, i)
+            y += h + sz * 0.35f
+            if (y < r.bottom - p) {
+                stroke.color = 0x12FFFFFF
+                stroke.strokeWidth = dp(1f)
+                c.drawLine(r.left + p, y - sz * 0.2f, r.right - p, y - sz * 0.2f, stroke)
+            }
         }
     }
 }

@@ -656,6 +656,10 @@ object S {
     val BX_HOMEBACK = num("box.homeback", "Volver a la primera página tras", C_HOME, BXG, 0f, 30f, 0f, " min", 1f, "0 = nunca")
     val BX_LOCK = bool("box.lock", "Mostrar sobre la pantalla de bloqueo", C_HOME, BXG, false, "Útil como reloj de mesa; ojo: notas y avisos se verían sin desbloquear")
     val BX_UNPLUG = bool("box.unplug", "Cerrar al desconectar el cargador", C_HOME, BXG, true, "Solo si se abrió solo al enchufarlo")
+    val BX_NOBACK = bool("box.noback", "Atrás no cierra el panel", C_HOME, BXG, true, "Así no se sale deslizando por error; se sale con el botón de Inicio")
+    val BX_SWIPE = bool("box.swipe", "Deslizar para cambiar de página", C_HOME, BXG, true, "Apágalo para un panel quieto: cambias de página tocando los puntos")
+    val BX_HOME_ORIENT = choice("box.homeorient", "Orientación como pantalla de inicio", C_HOME, BXG, arrayOf("Vertical", "Horizontal", "Girar con el móvil"), 0)
+    val BX_PHOTO_SECS = num("box.photosecs", "Cambiar de foto cada", C_HOME, BXG, 10f, 300f, 30f, " s", 5f)
     private const val DG = "Puntos de página"
     val D_SHOW = bool("dots.show", "Mostrar indicador de páginas", C_HOME, DG, true)
     val D_STYLE = choice("dots.style", "Estilo", C_HOME, DG, arrayOf("Puntos", "Líneas", "Cápsula activa", "Números", "Píldora One UI"), 4)
