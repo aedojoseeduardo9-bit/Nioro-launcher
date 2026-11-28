@@ -58,7 +58,8 @@ class GamingView(ctx: Context, private val host: Host) : View(ctx) {
 
     class Cat(val name: String, val icon: Int) {
         val items = ArrayList<Item>()
-        val pos = SpringValue(0f, 260f, 26f, 0.002f)
+        // crítico: se desliza y se posa sin rebotar
+        val pos = SpringValue(0f, 210f, 29f, 0.002f)
     }
 
     companion object {
@@ -112,7 +113,7 @@ class GamingView(ctx: Context, private val host: Host) : View(ctx) {
         Cat("Ajustes", I_SETTINGS), Cat("Fotos", I_PHOTO), Cat("Música", I_MUSIC), Cat("Vídeo", I_VIDEO),
         Cat("Juegos", I_GAME), Cat("Social", I_SOCIAL), Cat("Apps", I_APPS)
     )
-    private val catSp = SpringValue(I_GAME.toFloat(), 240f, 25f, 0.002f)
+    private val catSp = SpringValue(I_GAME.toFloat(), 200f, 28.3f, 0.002f)
     private var curCat = I_GAME
     private val ticker = Ticker { frame() }
     private val exec = Executors.newSingleThreadExecutor()
@@ -363,7 +364,16 @@ class GamingView(ctx: Context, private val host: Host) : View(ctx) {
         val d = k - pos
         // hueco bajo la barra para el nombre de la categoría (no se pisa con la primera app)
         val gapBelow = u * 23f
-        return if (d >= 0f) barY() + gapBelow + d * itemStep() else barY() - u * 6f + d * itemStep()
+        // de la fila elegida (d = 0) a la de arriba (d = -1) se cruza la barra: la distancia extra
+        // se reparte con una curva suave (sin saltos y sin tirones de velocidad en los extremos)
+        val g = gapBelow + u * 6f
+        return barY() + gapBelow + d * itemStep() - g * (1f - smooth(d + 1f))
+    }
+
+    /** curva en S entre 0 y 1: empieza y termina con la misma velocidad que el resto de la lista */
+    private fun smooth(x: Float): Float {
+        val t = clamp01(x)
+        return t * t * (3f - 2f * t)
     }
 
     // ---------------------------------------------------------------- Animación
@@ -603,9 +613,11 @@ class GamingView(ctx: Context, private val host: Host) : View(ctx) {
             if (y < -step || y > h + step) continue
             val d = k - pos
             val near = 1f - min(1f, abs(d))
-            // los de arriba (ya pasados) se ven más tenues
-            val dim = if (d < -0.5f) 0.45f else if (d > 0.5f) 0.7f else 1f
-            val a = a0 * lerp(dim, 1f, near)
+            // los de arriba (ya pasados) se ven más tenues; en d = 0 vale 1 por los dos lados (sin parpadeo)
+            val dim = if (d < 0f) 0.45f else 0.7f
+            // al cruzar por encima de la barra se aclara un poco para no tapar los iconos de categoría
+            val cross = if (d > -1f && d < 0f) 1f - 0.5f * sin(PI.toFloat() * (d + 1f)) else 1f
+            val a = a0 * lerp(dim, 1f, near) * cross
             val item = cat.items[k]
             val ic = u * lerp(9.5f, 13f, near)
             // resplandor detrás del elegido
@@ -635,17 +647,29 @@ class GamingView(ctx: Context, private val host: Host) : View(ctx) {
             }
             // nombre a la derecha
             val ts = u * lerp(4.4f, 5.6f, near)
-            val p = if (near > 0.5f) txtB else txt
-            p.textSize = ts
-            p.textAlign = Paint.Align.LEFT
-            p.alpha = (255f * a).toInt()
             val tx = x + ic / 2f + u * 5f
-            c.drawText(item.fit, tx, y + ts * 0.36f, p)
+            val ty = y + ts * 0.36f
+            // de letra normal a negrita con un fundido corto (antes cambiaba de golpe a mitad de camino):
+            // la negrita aparece encima de la normal, así el nombre no pierde brillo durante el cambio
+            val wb = clamp01((near - 0.35f) / 0.3f)
+            if (wb < 1f) {
+                txt.textSize = ts
+                txt.textAlign = Paint.Align.LEFT
+                txt.alpha = (255f * a).toInt()
+                c.drawText(item.fit, tx, ty, txt)
+            }
+            if (wb > 0f) {
+                txtB.textSize = ts
+                txtB.textAlign = Paint.Align.LEFT
+                txtB.alpha = (255f * a * wb).toInt()
+                c.drawText(item.fit, tx, ty, txtB)
+            }
             // brillo que pasa por el nombre elegido
             if (near > 0.9f && (pulseAt >= 0L)) {
-                val pk = (t - pulseAt) / 700f
+                val pk = clamp01((t - pulseAt) / 700f)
                 fillP.color = Color.WHITE
-                fillP.alpha = (90f * (1f - pk)).toInt()
+                // aparece poco a poco según llega a su sitio (sin encenderse de golpe)
+                fillP.alpha = (90f * (1f - pk) * clamp01((near - 0.9f) / 0.1f)).toInt()
                 val sw = u * 6f
                 val sxp = tx + (w * 0.5f) * pk
                 r.set(sxp - sw, y - ts, sxp + sw, y + ts * 0.5f)
@@ -997,6 +1021,7 @@ class GamingView(ctx: Context, private val host: Host) : View(ctx) {
         if (axis == 1 || axis == 0) {
             val old = curCat
             val t = (catSp.value - vx / catStep() * 0.12f).roundToInt().coerceIn(0, cats.size - 1)
+            if (axis == 1) catSp.velocity = flingVel(-vx / catStep(), catSp.value, t.toFloat(), catSp)
             selectCat(t)
             if (t == old && axis == 1) catSp.to(t.toFloat())
         }
@@ -1004,9 +1029,20 @@ class GamingView(ctx: Context, private val host: Host) : View(ctx) {
             val c = cats[curCat]
             val last = max(0, c.items.size - 1)
             val t = (c.pos.value - vy / itemStep() * 0.18f).roundToInt().coerceIn(0, last)
+            c.pos.velocity = flingVel(-vy / itemStep(), c.pos.value, t.toFloat(), c.pos)
             selectItem(t)
         }
         ticker.kick()
+    }
+
+    /**
+     * velocidad del dedo (en filas por segundo) para que el resorte la continúe sin frenazo al soltar.
+     * Se limita a lo que el resorte puede frenar antes de su destino: así no se pasa de largo en los bordes.
+     */
+    private fun flingVel(v: Float, value: Float, target: Float, sp: SpringValue): Float {
+        val dist = target - value
+        val cap = if (v * dist > 0f) kotlin.math.sqrt(sp.stiffness) * abs(dist) + 1f else 1f
+        return v.coerceIn(-cap, cap)
     }
 
     private fun selectCat(i: Int) {
