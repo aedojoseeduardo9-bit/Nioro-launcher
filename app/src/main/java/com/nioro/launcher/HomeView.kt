@@ -197,12 +197,13 @@ class HomeView(ctx: Context) : View(ctx) {
     private var sheetTab = 0
     private var tabDir = 1f
     private val tabNames = arrayOf("Diseños", "Colores", "Formato", "Posición")
-    /** orden de los 20 diseños en el carrusel (valor de Prefs.clockStyle; 2 = sin reloj no está) */
-    private val designOrder = intArrayOf(0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20)
+    /** orden de los 40 diseños en el carrusel (valor de Prefs.clockStyle; 2 = sin reloj no está) */
+    private val designOrder = intArrayOf(0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20) +
+        IntArray(ClockFacesPlus.NAMES.size) { ClockFacesPlus.FIRST + it }
     private val designNames = arrayOf(
         "Nioro", "Apilado", "Grande", "Analógico", "Fino", "Cápsula", "Neón", "Contorno", "Retro", "Minimal",
         "Anillo", "Palabras", "Lateral", "Burbujas", "Degradado", "Calendario", "Doble zona", "Puntos", "Segmentos", "Arco del día"
-    )
+    ) + ClockFacesPlus.NAMES
     /** colores de la paleta S.PAL que se ofrecen: automático, blanco, cian, azul, índigo, morado, magenta, rosa, rojo, naranja, amarillo, verde */
     private val paletteMain = intArrayOf(0, 1, 4, 3, 14, 13, 12, 11, 10, 9, 8, 6)
     private val fmtLabels = arrayOf("Sistema", "12 h", "24 h", "Cero inicial", "Separador ·", "a. m./p. m.", "Fecha", "Saludo", "Píldora de fecha")
@@ -223,7 +224,7 @@ class HomeView(ctx: Context) : View(ctx) {
     private val sheetTitle = TextPaint(Paint.ANTI_ALIAS_FLAG)
     private val sheetSmall = TextPaint(Paint.ANTI_ALIAS_FLAG)
     // miniaturas: se dibuja el diseño real a escala dentro de su tarjeta
-    private val thumbBounds = Array(21) { RectF() }
+    private val thumbBounds = Array(ClockFacesPlus.LAST + 1) { RectF() }
     private var styleOverride = -1
     private var thumb = false
     private val saveClockR = RectF()
@@ -978,6 +979,26 @@ class HomeView(ctx: Context) : View(ctx) {
         info.dayNum = SimpleDateFormat("d", loc).format(d)
         info.weekday = SimpleDateFormat("EEEE", loc).format(d).replaceFirstChar { it.titlecase(loc) }
         info.monthYear = SimpleDateFormat("MMMM yyyy", loc).format(d)
+        // diseños 21-40: semana, mes, luna, progreso del día...
+        val cal = java.util.Calendar.getInstance()
+        cal.time = d
+        info.wd = (cal.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7
+        info.mday = cal.get(java.util.Calendar.DAY_OF_MONTH)
+        info.mdays = cal.getActualMaximum(java.util.Calendar.DAY_OF_MONTH)
+        info.first = ((info.wd - (info.mday - 1)) % 7 + 7) % 7
+        info.monthName = SimpleDateFormat("MMMM", loc).format(d).replaceFirstChar { it.titlecase(loc) }
+        info.dayMonth = SimpleDateFormat("d 'de' MMMM", loc).format(d)
+        info.wdCaps = info.weekday.uppercase(loc) + " " + info.dayNum
+        info.dateCaps = dateStr.uppercase(loc)
+        info.dayPct = ((curHour24 * 60 + curMinute) * 100 / 1440).toString() + " %"
+        info.leftMin = "faltan " + (60 - curMinute) + " min"
+        // fase de la luna: días desde una luna nueva conocida (6-1-2000 18:14 UTC) entre el mes sinódico
+        var ph = ((d.time - 947_182_440_000L) / 86_400_000.0 / 29.530588853) % 1.0
+        if (ph < 0.0) ph += 1.0
+        info.moon = ph.toFloat()
+        info.moonName = ClockFacesPlus.moonName(ph)
+        info.moonPct = "Iluminada " + Math.round((1.0 - kotlin.math.cos(2.0 * Math.PI * ph)) / 2.0 * 100.0) + " %"
+        info.south = ClockFacesPlus.south(java.util.TimeZone.getDefault().id)
         val (w1, w2) = ClockFaces.words(curHour24, curMinute)
         if (w1 != info.words1 || w2 != info.words2) {
             info.prevWords1 = info.words1
@@ -1404,7 +1425,7 @@ class HomeView(ctx: Context) : View(ctx) {
         c.restore()
     }
 
-    /** carrusel de 2 filas con los 20 diseños, cada tarjeta con su miniatura en vivo */
+    /** carrusel de 2 filas con los 40 diseños, cada tarjeta con su miniatura en vivo */
     private fun drawDesignsTab(c: Canvas, tl: Float, tr: Float, ct: Float, cb: Float, a: Float) {
         val cw = dp(98f)
         val chh = dp(88f)
@@ -2220,6 +2241,11 @@ class HomeView(ctx: Context) : View(ctx) {
         val left = when (al) { Paint.Align.LEFT -> dp(16f); Paint.Align.RIGHT -> width - dp(16f) - pw; else -> (width - pw) / 2f }
         val top = insetTop + dp(16f) + gOff + dy
         dialRect.set(left, top, left + pw, top + ph)
+        // velo oscuro bajo el cristal: la cápsula se ve aunque el cristal de la fecha esté apagado
+        // o el fondo de pantalla sea claro
+        centerPaint.color = 0xFF0B1124.toInt()
+        centerPaint.alpha = (95 * a).toInt()
+        c.drawRoundRect(dialRect, ph / 2f, ph / 2f, centerPaint)
         glass.draw(c, dialRect, ph / 2f, a, true, S.SF_DATE)
         pillTime.textAlign = Paint.Align.LEFT
         val ty = top + ph / 2f + pillTime.textSize * 0.36f + Tx.dy(S.TX_CLOCK)

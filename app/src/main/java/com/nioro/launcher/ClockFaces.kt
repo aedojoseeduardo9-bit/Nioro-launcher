@@ -42,10 +42,33 @@ class ClockInfo {
     var prevWords2 = ""
     /** progreso (0 -> 1) de la animación del cambio de minuto */
     var q = 1f
+    // para los diseños 21-40 (se rellenan una vez por minuto, nunca al dibujar)
+    /** día de la semana: 0 lunes … 6 domingo */
+    var wd = 0
+    var mday = 1
+    var mdays = 30
+    /** día de la semana (0 lunes) en que empieza el mes */
+    var first = 0
+    var monthName = ""
+    /** "29 de noviembre" */
+    var dayMonth = ""
+    /** "DOMINGO 29" */
+    var wdCaps = ""
+    var dateCaps = ""
+    /** "62 %" del día que ya pasó */
+    var dayPct = ""
+    /** "faltan 23 min" para la hora siguiente */
+    var leftMin = ""
+    /** fase de la luna: 0 nueva … 0,5 llena … 1 */
+    var moon = 0f
+    var moonName = ""
+    var moonPct = ""
+    /** hemisferio sur (por la zona horaria): la luna se ve al revés */
+    var south = false
 }
 
 /**
- * Diseños de reloj 8 a 20 (los 0-7 están en HomeView). Cada uno dibuja en coordenadas de pantalla
+ * Diseños de reloj 8 a 20 (los 0-7 están en HomeView y los 21-40 en ClockFacesPlus). Cada uno dibuja en coordenadas de pantalla
  * a partir de [top] (debajo de la barra de estado) y deja en clock/date el rectángulo que ocupa,
  * para poder tocarlo, moverlo y hacer su miniatura en el menú del reloj.
  */
@@ -83,18 +106,18 @@ class ClockFaces {
         fun gridTopDp(style: Int): Float = when (style) {
             9 -> 236f; 10, 11 -> 268f; 12 -> 182f; 13 -> 272f; 14 -> 156f; 15 -> 166f
             16 -> 166f; 17 -> 160f; 18 -> 156f; 19 -> 176f; 20 -> 236f
-            else -> 156f
+            else -> if (style >= ClockFacesPlus.FIRST) ClockFacesPlus.gridTopDp(style) else 156f
         }
 
         /** altura (dp, desde la barra de estado) del centro aproximado de cada diseño */
         fun pivotDp(style: Int): Float = when (style) {
             9 -> 92f; 10, 11 -> 134f; 12 -> 84f; 13 -> 150f; 14 -> 66f; 15 -> 84f
             16 -> 72f; 17 -> 76f; 18 -> 70f; 19 -> 84f; 20 -> 124f
-            else -> 84f
+            else -> if (style >= ClockFacesPlus.FIRST) ClockFacesPlus.pivotDp(style) else 84f
         }
 
-        // fuente de puntos 5x7 (diseño "Puntos")
-        private val DOT_FONT: Array<IntArray> = run {
+        // fuente de puntos 5x7 (diseños "Puntos" y "Píxel")
+        internal val DOT_FONT: Array<IntArray> = run {
             val rows = arrayOf(
                 arrayOf(" ### ", "#   #", "#  ##", "# # #", "##  #", "#   #", " ### "),
                 arrayOf("  #  ", " ##  ", "  #  ", "  #  ", "  #  ", "  #  ", " ### "),
@@ -115,6 +138,8 @@ class ClockFaces {
     }
 
     private val glass = Glass()
+    /** diseños 21-40 */
+    private val plus = ClockFacesPlus(this)
     private fun tf(w: Int): Typeface = Typeface.create(Typeface.DEFAULT, w, false)
     private val tfThin = tf(100)
     private val tfLight = tf(300)
@@ -232,7 +257,8 @@ class ClockFaces {
             17 -> dual(c, i, a, x, top, al, width, showDate, clock, date)
             18 -> dots(c, i, a, x, top, al, showDate, clock, date)
             19 -> segments(c, i, a, x, top, al, showDate, clock, date)
-            else -> dayArc(c, i, a, top, al, width, showDate, clock, date)
+            20 -> dayArc(c, i, a, top, al, width, showDate, clock, date)
+            else -> plus.draw(c, style, i, a, x, top, al, width, showDate, live, clock, date)
         }
     }
 
