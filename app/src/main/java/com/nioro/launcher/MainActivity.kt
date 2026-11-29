@@ -341,6 +341,13 @@ class MainActivity : Activity() {
             root.postDelayed({ if (!isDestroyed && !drawer.isOpen) drawer.open(home.launchpadX()) }, 250L)
             return
         }
+        // solo en la versión de pruebas (la que usan las capturas de GitHub): poner un diseño de reloj
+        val reloj = intent?.getIntExtra("reloj", -1) ?: -1
+        if (reloj >= 0 && (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            Prefs.clockStyle = reloj
+            home.refreshStyle()
+            return
+        }
         // Botón/gesto de inicio estando ya en el launcher. Android 10+ pausa el inicio justo antes de
         // entregarle la pulsación (aquí «resumed» ya es false), así que, como el launcher de Android, se mira
         // si su ventana tenía el foco y si no viene de otra app (BROUGHT_TO_FRONT).
