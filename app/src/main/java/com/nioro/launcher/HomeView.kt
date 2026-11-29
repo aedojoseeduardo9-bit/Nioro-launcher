@@ -676,7 +676,7 @@ class HomeView(ctx: Context) : View(ctx) {
             2 -> dp(28f)
             3 -> dp(296f)
             4 -> dp(262f)
-            6 -> dp(112f)
+            6 -> dp(134f)
             else -> if (clockSt >= 8) dp(ClockFaces.gridTopDp(clockSt)) else dp(146f)
         } + dp(S.f(S.H_TOP)) + (if (S.b(S.DT_GREETING) && clockSt != 2) dp(22f) else 0f)
         val avail = dotsY - dp(16f) - gridTop - dp(S.f(S.H_BOTTOM))
@@ -1609,6 +1609,14 @@ class HomeView(ctx: Context) : View(ctx) {
         sheetPull.snap(0f)
         tabSp.snap(sheetTab.toFloat())
         tabFade.snap(1f)
+        // el carrusel de diseños se abre con el elegido a la vista (ya son 40)
+        val j = designOrder.indexOf(Prefs.clockStyle)
+        if (j >= 0) {
+            val step = dp(98f) + dp(12f)
+            val vis = width - dp(52f)
+            val maxS = max(0f, (designOrder.size + 1) / 2 * step - dp(12f) - vis)
+            designScroll.jump(((j / 2) * step - (vis - dp(98f)) / 2f).coerceIn(0f, maxS))
+        }
         shPress = -1
         shMode = 0
         ticker.kick()
@@ -1975,7 +1983,7 @@ class HomeView(ctx: Context) : View(ctx) {
 
     private fun clockPivotY(): Float =
         insetTop + when (Prefs.clockStyle) {
-            1 -> dp(130f); 3 -> dp(160f); 4 -> dp(124f); 6 -> dp(52f)
+            1 -> dp(130f); 3 -> dp(160f); 4 -> dp(124f); 6 -> dp(64f)
             else -> if (Prefs.clockStyle >= 8) dp(ClockFaces.pivotDp(Prefs.clockStyle)) else dp(80f)
         } +
             dp(ckY.value) + (if (S.b(S.DT_GREETING)) dp(22f) else 0f)
@@ -2233,7 +2241,13 @@ class HomeView(ctx: Context) : View(ctx) {
         var showDate = S.b(S.DT_SHOW)
         val dw = if (showDate) datePaint.measureText(dateStr) else 0f
         var pw = tw + dp(48f) + (if (showDate) dw + dp(33f) else 0f)
+        // si la fecha no cabe al lado de la hora (12 h con a. m./p. m., fechas largas), va debajo en
+        // una cápsula de dos líneas; antes desaparecía sin más
         if (pw > width - dp(32f)) {
+            if (showDate && dw + dp(48f) <= width - dp(32f)) {
+                drawPillClock2(c, a, dy, gOff, al, tw, dw)
+                return
+            }
             showDate = false
             pw = tw + dp(48f)
         }
@@ -2260,6 +2274,30 @@ class HomeView(ctx: Context) : View(ctx) {
             c.drawText(dateStr, sx + dp(15f), top + ph / 2f + dp(5.5f) + Tx.dy(S.TX_DATE), datePaint)
             datePaint.textAlign = Paint.Align.CENTER
         }
+        clockRect.set(dialRect)
+    }
+
+    /** Cápsula en dos líneas: la hora arriba y la fecha debajo, centradas */
+    private fun drawPillClock2(c: Canvas, a: Float, dy: Float, gOff: Float, al: Paint.Align, tw: Float, dw: Float) {
+        val pw = min(width - dp(32f), max(tw, dw) + dp(56f))
+        val ph = dp(100f)
+        val left = when (al) { Paint.Align.LEFT -> dp(16f); Paint.Align.RIGHT -> width - dp(16f) - pw; else -> (width - pw) / 2f }
+        val top = insetTop + dp(16f) + gOff + dy
+        dialRect.set(left, top, left + pw, top + ph)
+        centerPaint.color = 0xFF0B1124.toInt()
+        centerPaint.alpha = (95 * a).toInt()
+        c.drawRoundRect(dialRect, dp(36f), dp(36f), centerPaint)
+        glass.draw(c, dialRect, dp(36f), a, true, S.SF_DATE)
+        val cx = dialRect.centerX()
+        pillTime.textAlign = Paint.Align.CENTER
+        rollText(c, pillTime, timeStr, prevTime, cx, top + dp(50f) + Tx.dy(S.TX_CLOCK), Tx.alpha(S.TX_CLOCK, a))
+        // una raya corta de acento separa la hora de la fecha
+        centerPaint.color = OneColors.ACCENT
+        centerPaint.alpha = (230 * a).toInt()
+        c.drawRoundRect(cx - dp(14f), top + dp(61f), cx + dp(14f), top + dp(63.5f), dp(1.5f), dp(1.5f), centerPaint)
+        datePaint.textAlign = Paint.Align.CENTER
+        datePaint.alpha = Tx.alpha(S.TX_DATE, a)
+        c.drawText(dateStr, cx, top + dp(84f) + Tx.dy(S.TX_DATE), datePaint)
         clockRect.set(dialRect)
     }
 

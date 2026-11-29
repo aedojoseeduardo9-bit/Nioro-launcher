@@ -122,21 +122,21 @@ class ClockFacesPlus(private val f: ClockFaces) {
             23 -> radar(c, i, a, top, al, width, sd, clock, date)
             24 -> orbits(c, i, a, top, al, width, sd, clock, date)
             25 -> binary(c, i, a, x, top, al, sd, clock, date)
-            26 -> minuteGrid(c, i, a, x, top, al, sd, clock, date)
+            26 -> minuteGrid(c, i, a, x, top, al, width, sd, clock, date)
             27 -> blocks(c, i, a, x, top, al, sd, clock, date)
-            28 -> sliced(c, i, a, x, top, al, sd, clock, date)
-            29 -> relief(c, i, a, x, top, al, sd, clock, date)
+            28 -> sliced(c, i, a, x, top, al, width, sd, clock, date)
+            29 -> relief(c, i, a, x, top, al, width, sd, clock, date)
             30 -> card(c, i, a, x, top, al, width, clock)
             31 -> roman(c, i, a, top, al, width, sd, clock, date)
             32 -> dial24(c, i, a, top, al, width, sd, clock, date)
-            33 -> moon(c, i, a, x, top, al, sd, clock, date)
-            34 -> week(c, i, a, x, top, al, sd, clock, date)
-            35 -> month(c, i, a, x, top, al, sd, clock)
+            33 -> moon(c, i, a, x, top, al, width, sd, clock, date)
+            34 -> week(c, i, a, x, top, al, width, sd, clock, date)
+            35 -> month(c, i, a, x, top, al, width, sd, clock)
             36 -> pixel(c, i, a, x, top, al, sd, clock, date)
             37 -> ruler(c, i, a, x, top, al, width, sd, clock, date)
             38 -> tank(c, i, a, top, al, width, sd, live, clock, date)
             39 -> stack(c, i, a, top, al, width, sd, clock, date)
-            else -> signature(c, i, a, x, top, al, sd, clock, date)
+            else -> signature(c, i, a, x, top, al, width, sd, clock, date)
         }
     }
 
@@ -304,6 +304,7 @@ class ClockFacesPlus(private val f: ClockFaces) {
     private fun progress(c: Canvas, i: ClockInfo, a: Float, x: Float, top: Float, al: Paint.Align, width: Float, sd: Boolean, clock: RectF, date: RectF) {
         val k = f.k
         text(p, tfMed, dp(64f) * k, f.base, al)
+        fit(p, i.time, width - dp(56f))
         val ty = top + dp(76f)
         roll(c, p, i.time, i.prevTime, x, ty, al255(a), i.q)
         val bw = min(width - dp(56f), dp(300f) * k)
@@ -485,7 +486,7 @@ class ClockFacesPlus(private val f: ClockFaces) {
 
     // ---------------------------------------------------------------- 26 · Cuadrícula
     // Los 60 minutos de la hora en una rejilla: los pasados se llenan; el actual entra con un rebote
-    private fun minuteGrid(c: Canvas, i: ClockInfo, a: Float, x: Float, top: Float, al: Paint.Align, sd: Boolean, clock: RectF, date: RectF) {
+    private fun minuteGrid(c: Canvas, i: ClockInfo, a: Float, x: Float, top: Float, al: Paint.Align, width: Float, sd: Boolean, clock: RectF, date: RectF) {
         val k = f.k
         val cell = dp(14f) * k
         val gap = dp(5f) * k
@@ -493,6 +494,7 @@ class ClockFacesPlus(private val f: ClockFaces) {
         val gh = 5 * cell + 4 * gap
         val l = leftOf(x, gw, al)
         text(p, tfBold, dp(58f) * k, f.base, al)
+        fit(p, i.time, width - dp(56f))
         val ty = top + dp(72f)
         roll(c, p, i.time, i.prevTime, x, ty, al255(a), i.q)
         val gt = top + dp(94f)
@@ -546,23 +548,26 @@ class ClockFacesPlus(private val f: ClockFaces) {
 
     // ---------------------------------------------------------------- 28 · Cortado
     // La hora partida en dos por una línea: la mitad de abajo se desplaza y cambia de color
-    private fun sliced(c: Canvas, i: ClockInfo, a: Float, x: Float, top: Float, al: Paint.Align, sd: Boolean, clock: RectF, date: RectF) {
+    private fun sliced(c: Canvas, i: ClockInfo, a: Float, x: Float, top: Float, al: Paint.Align, width: Float, sd: Boolean, clock: RectF, date: RectF) {
         val k = f.k
         text(p, tfBlack, dp(96f) * k, f.base, al)
         p.letterSpacing = -0.03f
+        val sh = dp(10f) * k
+        fit(p, i.time, width - dp(56f) - sh)
         val y = top + dp(112f)
         val w = p.measureText(i.time)
-        val l = leftOf(x, w, al)
+        // con el desplazamiento de la mitad de abajo el conjunto queda centrado
+        val x0 = if (al == Paint.Align.CENTER) x - sh / 2f else if (al == Paint.Align.RIGHT) x - sh else x
+        val l = leftOf(x0, w, al)
         val cut = y - p.textSize * 0.36f
-        val sh = dp(10f) * k
         c.save()
         c.clipRect(l - sh - dp(8f), y - p.textSize, l + w + sh + dp(8f), cut)
-        roll(c, p, i.time, i.prevTime, x, y, al255(a), i.q)
+        roll(c, p, i.time, i.prevTime, x0, y, al255(a), i.q)
         c.restore()
         p.color = f.accent
         c.save()
         c.clipRect(l - sh - dp(8f), cut, l + w + sh + dp(8f), y + p.textSize * 0.3f)
-        roll(c, p, i.time, i.prevTime, x + sh, y, al255(a), i.q)
+        roll(c, p, i.time, i.prevTime, x0 + sh, y, al255(a), i.q)
         c.restore()
         fill.color = f.tone
         fill.alpha = (215 * clamp01(a)).toInt()
@@ -573,13 +578,14 @@ class ClockFacesPlus(private val f: ClockFaces) {
 
     // ---------------------------------------------------------------- 29 · Relieve
     // Cifras con volumen: una sombra larga en capas, cada vez más oscura, como letras en 3D
-    private fun relief(c: Canvas, i: ClockInfo, a: Float, x: Float, top: Float, al: Paint.Align, sd: Boolean, clock: RectF, date: RectF) {
+    private fun relief(c: Canvas, i: ClockInfo, a: Float, x: Float, top: Float, al: Paint.Align, width: Float, sd: Boolean, clock: RectF, date: RectF) {
         val k = f.k
         text(p, tfBlack, dp(92f) * k, f.base, al, false)
         p.letterSpacing = -0.02f
         val y = top + dp(108f)
         val depth = 10
         val d = dp(1.3f) * k
+        fit(p, i.time, width - dp(56f) - depth * d)
         for (n in depth downTo 1) {
             p.color = blend(f.accent, Color.BLACK, 0.2f + 0.5f * n / depth)
             roll(c, p, i.time, i.prevTime, x + n * d, y + n * d, al255(a), i.q)
@@ -752,12 +758,13 @@ class ClockFacesPlus(private val f: ClockFaces) {
 
     // ---------------------------------------------------------------- 33 · Luna
     // La fase de la luna de hoy (bien orientada en el hemisferio sur) con la hora y su nombre al lado
-    private fun moon(c: Canvas, i: ClockInfo, a: Float, x: Float, top: Float, al: Paint.Align, sd: Boolean, clock: RectF, date: RectF) {
+    private fun moon(c: Canvas, i: ClockInfo, a: Float, x: Float, top: Float, al: Paint.Align, width: Float, sd: Boolean, clock: RectF, date: RectF) {
         val k = f.k
         val rad = dp(50f) * k
-        text(p, tfLight, dp(56f) * k, f.base, Paint.Align.LEFT)
-        text(small, tfMed, dp(14f) * k, f.accent, Paint.Align.LEFT, false)
         val gap = dp(22f) * k
+        text(p, tfLight, dp(56f) * k, f.base, Paint.Align.LEFT)
+        fit(p, i.time, width - dp(56f) - 2f * rad - gap)
+        text(small, tfMed, dp(14f) * k, f.accent, Paint.Align.LEFT, false)
         val total = 2f * rad + gap + max(p.measureText(i.time), small.measureText(i.moonName))
         val l = leftOf(x, total, al)
         val cx = l + rad
@@ -821,9 +828,10 @@ class ClockFacesPlus(private val f: ClockFaces) {
 
     // ---------------------------------------------------------------- 34 · Semana
     // La hora y los siete días: los pasados apagados, hoy relleno de acento (late al cambiar de día)
-    private fun week(c: Canvas, i: ClockInfo, a: Float, x: Float, top: Float, al: Paint.Align, sd: Boolean, clock: RectF, date: RectF) {
+    private fun week(c: Canvas, i: ClockInfo, a: Float, x: Float, top: Float, al: Paint.Align, width: Float, sd: Boolean, clock: RectF, date: RectF) {
         val k = f.k
         text(p, tfMed, dp(70f) * k, f.base, al)
+        fit(p, i.time, width - dp(56f))
         val ty = top + dp(84f)
         roll(c, p, i.time, i.prevTime, x, ty, al255(a), i.q)
         val d = dp(30f) * k
@@ -864,13 +872,14 @@ class ClockFacesPlus(private val f: ClockFaces) {
 
     // ---------------------------------------------------------------- 35 · Mes
     // La hora y el calendario del mes, con hoy marcado y los días ya pasados más tenues
-    private fun month(c: Canvas, i: ClockInfo, a: Float, x: Float, top: Float, al: Paint.Align, sd: Boolean, clock: RectF) {
+    private fun month(c: Canvas, i: ClockInfo, a: Float, x: Float, top: Float, al: Paint.Align, width: Float, sd: Boolean, clock: RectF) {
         val k = f.k
         val cw = dp(28f) * k
         val rh = dp(19f) * k
         val gw = 7 * cw
         val l = leftOf(x, gw, al)
         text(p, tfLight, dp(56f) * k, f.base, al)
+        fit(p, i.time, width - dp(56f))
         val ty = top + dp(66f)
         roll(c, p, i.time, i.prevTime, x, ty, al255(a), i.q)
         var y = top + dp(94f)
@@ -980,6 +989,7 @@ class ClockFacesPlus(private val f: ClockFaces) {
     private fun ruler(c: Canvas, i: ClockInfo, a: Float, x: Float, top: Float, al: Paint.Align, width: Float, sd: Boolean, clock: RectF, date: RectF) {
         val k = f.k
         text(p, tfMed, dp(60f) * k, f.base, al)
+        fit(p, i.time, width - dp(56f))
         val ty = top + dp(74f)
         roll(c, p, i.time, i.prevTime, x, ty, al255(a), i.q)
         val w = min(width - dp(56f), dp(300f) * k)
@@ -1118,9 +1128,10 @@ class ClockFacesPlus(private val f: ClockFaces) {
 
     // ---------------------------------------------------------------- 40 · Firma
     // La hora en cursiva con serifa y una rúbrica de acento debajo, como una firma
-    private fun signature(c: Canvas, i: ClockInfo, a: Float, x: Float, top: Float, al: Paint.Align, sd: Boolean, clock: RectF, date: RectF) {
+    private fun signature(c: Canvas, i: ClockInfo, a: Float, x: Float, top: Float, al: Paint.Align, width: Float, sd: Boolean, clock: RectF, date: RectF) {
         val k = f.k
         text(p, tfSerifIt, dp(84f) * k, f.base, al)
+        fit(p, i.time, width - dp(56f) - dp(14f) * k)
         val y = top + dp(100f)
         roll(c, p, i.time, i.prevTime, x, y, al255(a), i.q)
         val w = p.measureText(i.time)
