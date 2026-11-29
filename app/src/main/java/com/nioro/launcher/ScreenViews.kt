@@ -20,7 +20,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Base de los diseños propios de la pantalla de inicio (Mosaico, Tarjetas, Barra lateral y Minimalista).
+ * Base de los diseños propios de la pantalla de inicio (Mosaico, Barra lateral y Minimalista).
  * El Mosaico (estilo Windows Phone) está en MetroView.kt.
  * No son las vistas del cajón de apps: cada una tiene su dibujo y su forma de moverse.
  * Aquí está lo que comparten: tocar para abrir, mantener para el menú y desplazar con inercia.
@@ -28,7 +28,7 @@ import kotlin.math.roundToInt
 abstract class HomeModeView(ctx: Context) : AppsView(ctx) {
     override val iconArea: Int = S.IA_HOME
     protected val scroll = Scroll1D(ticker)
-    /** true: se desplaza en horizontal (Tarjetas); false: en vertical */
+    /** true: se desplaza en horizontal; false: en vertical */
     protected open val horizontal = false
     private var vt: VelocityTracker? = null
     private var downX = 0f
@@ -49,7 +49,7 @@ abstract class HomeModeView(ctx: Context) : AppsView(ctx) {
     /** índice de la app bajo el dedo (-1 si no hay) */
     abstract fun hit(x: Float, y: Float): Int
 
-    // Tarjetas, Barra lateral y Minimalista: basurero en todas las apps (el Mosaico tiene su «desanclar»)
+    // Barra lateral y Minimalista: basurero en todas las apps (el Mosaico tiene su «desanclar»)
     override val canRemove: Boolean get() = true
 
     /** dónde va el basurero de la app [i], cuyo rectángulo es [r] */
@@ -101,7 +101,7 @@ abstract class HomeModeView(ctx: Context) : AppsView(ctx) {
     private var gB: LinearGradient? = null
     private var gKey = ""
 
-    /** ¿se desvanecen siempre los dos bordes? (Tarjetas: las vecinas asoman por los lados) */
+    /** ¿se desvanecen siempre los dos bordes? (p. ej. si las vecinas asoman por los lados) */
     protected open val fadeAlways = false
     /** color del degradado de los bordes: 0 = se borra el contenido (se ve el fondo de pantalla) */
     protected open val fadeColor: Int = 0
@@ -280,161 +280,6 @@ abstract class HomeModeView(ctx: Context) : AppsView(ctx) {
             }
         }
         return true
-    }
-}
-
-/**
- * Tarjetas: una app por tarjeta grande, en fila. Se pasan con el dedo a izquierda y derecha y se
- * asientan solas en la del centro; la de en medio se ve entera y las vecinas, más pequeñas detrás.
- */
-class CardsView(ctx: Context) : HomeModeView(ctx) {
-    override val horizontal = true
-    override val fadeAlways = true
-    private val cardP = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val shineP = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val nameP = TextPaint(Paint.ANTI_ALIAS_FLAG)
-    private val hintP = TextPaint(Paint.ANTI_ALIAS_FLAG)
-    private val dotP = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val tmp = RectF()
-    private var cw = 0f
-    private var ch = 0f
-    private var cy = 0f
-    private var stepX = 0f
-    private var lastSnap = -1
-    private val names = HashMap<String, String>()
-
-    init {
-        nameP.color = Color.WHITE
-        nameP.textAlign = Paint.Align.CENTER
-        nameP.typeface = Typeface.create(Typeface.DEFAULT, 600, false)
-        nameP.setShadowLayer(dp(4f), 0f, dp(1f), 0x88000000.toInt())
-        hintP.color = 0xB3FFFFFF.toInt()
-        hintP.textAlign = Paint.Align.CENTER
-        hintP.textSize = dp(12.5f)
-        hintP.typeface = Typeface.create(Typeface.DEFAULT, 500, false)
-    }
-
-    override fun relayout() {
-        val w = width.toFloat()
-        val h = height.toFloat()
-        if (w <= 0f || h <= 0f) return
-        val areaH = max(dp(120f), h - insetBottom - insetTop - dp(30f))
-        ch = min(areaH, dp(330f))
-        cw = min(w * 0.64f, ch * 0.78f)
-        cy = insetTop + dp(6f) + (areaH - ch) / 2f + ch / 2f
-        stepX = cw + dp(14f)
-        names.clear()
-        scroll.dim = w
-        scroll.min = 0f
-        scroll.max = max(0f, (shown.size - 1) * stepX)
-        if (scroll.value > scroll.max) scroll.jump(scroll.max)
-    }
-
-    /** al soltar se asienta en la tarjeta más cercana en la dirección del gesto */
-    override fun released(vel: Float) {
-        if (stepX <= 0f) return
-        val proj = scroll.value + vel * 0.18f
-        val idx = (proj / stepX).roundToInt().coerceIn(0, max(0, shown.size - 1))
-        scroll.stop()
-        Mo.tune(scroll.sp, S.MO_SCROLL, 220f, 0.85f)
-        scroll.sp.to(idx * stepX)
-        scroll.sp.velocity = vel * 0.4f
-    }
-
-    override fun takesEmpty(x: Float, y: Float): Boolean = y > cy - ch / 2f - dp(20f) && y < cy + ch / 2f + dp(30f)
-
-    private fun cardX(i: Int): Float = width / 2f + i * stepX - scroll.value
-
-    private fun scaleAt(dx: Float): Float = 1f - 0.16f * clamp01(abs(dx) / stepX)
-
-    override fun hit(x: Float, y: Float): Int {
-        if (stepX <= 0f) return -1
-        // la de en medio primero (está delante)
-        val centre = (scroll.value / stepX).roundToInt()
-        for (i in intArrayOf(centre, centre - 1, centre + 1)) {
-            if (i !in shown.indices) continue
-            val cx = cardX(i)
-            val s = scaleAt(cx - width / 2f)
-            if (abs(x - cx) <= cw * s / 2f && abs(y - cy) <= ch * s / 2f) return i
-        }
-        return -1
-    }
-
-    override fun itemRect(i: Int): RectF {
-        val cx = cardX(i)
-        val s = scaleAt(cx - width / 2f)
-        return RectF(cx - cw * s / 2f, cy - ch * s / 2f, cx + cw * s / 2f, cy + ch * s / 2f)
-    }
-
-    override fun onFrame(dt: Float): Boolean {
-        // un "clic" suave cada vez que una tarjeta llega al centro
-        if (stepX > 0f) {
-            val n = (scroll.value / stepX).roundToInt()
-            if (n != lastSnap) {
-                if (lastSnap >= 0) Hx.fire(this, S.HE_PAGE)
-                lastSnap = n
-            }
-        }
-        return super.onFrame(dt)
-    }
-
-    override fun onDraw(c: Canvas) {
-        if (shown.isEmpty() || stepX <= 0f) return
-        val centreF = scroll.value / stepX
-        val from = (centreF - 2f).toInt().coerceAtLeast(0)
-        val to = (centreF + 2f).toInt().coerceAtMost(shown.size - 1)
-        val q = enter(0)
-        // de las de los lados hacia la del centro, para que la del centro quede delante (sin crear listas)
-        val centre = centreF.roundToInt()
-        for (pass in 2 downTo 0) for (side in 0..1) {
-            if (pass == 0 && side == 1) continue
-            val i = if (side == 0) centre - pass else centre + pass
-            if (i < from || i > to) continue
-            val e = shown[i]
-            val cx = cardX(i)
-            val d = cx - width / 2f
-            val near = clamp01(1f - abs(d) / stepX)
-            val s = scaleAt(d) * (if (i == downIdx) pressSp.value else 1f) * (0.85f + 0.15f * q)
-            tmp.set(cx - cw * s / 2f, cy - ch * s / 2f, cx + cw * s / 2f, cy + ch * s / 2f)
-            tmp.offset(0f, (1f - q) * dp(40f))
-            val a = q * (0.45f + 0.55f * near)
-            val rad = dp(34f) * s
-            cardP.color = blend(e.tint, 0xFF0A0F24.toInt(), 0.35f)
-            cardP.alpha = (235f * a).toInt()
-            c.drawRoundRect(tmp, rad, rad, cardP)
-            // brillo de cristal arriba
-            shineP.color = 0x22FFFFFF
-            shineP.alpha = (40f * a).toInt()
-            c.drawRoundRect(tmp.left, tmp.top, tmp.right, tmp.top + tmp.height() * 0.45f, rad, rad, shineP)
-            val icon = cw * 0.5f * s
-            drawIcon(c, e, tmp.centerX(), tmp.top + tmp.height() * 0.42f, icon, a)
-            nameP.alpha = (255f * a).toInt()
-            // el nombre se recorta una vez al tamaño de la tarjeta del centro y luego solo se escala
-            val n = names.getOrPut(e.key) {
-                nameP.textSize = dp(19f)
-                TextUtils.ellipsize(e.label, nameP, cw - dp(24f), TextUtils.TruncateAt.END).toString()
-            }
-            nameP.textSize = dp(19f) * s
-            c.drawText(n, tmp.centerX(), tmp.top + tmp.height() * 0.78f, nameP)
-            if (near > 0.9f) {
-                hintP.alpha = (180f * q * near).toInt()
-                c.drawText("Toca para abrir", tmp.centerX(), tmp.top + tmp.height() * 0.89f, hintP)
-            }
-        }
-        // posición: puntito alargado para la tarjeta actual
-        val n = shown.size
-        if (n in 2..40) {
-            val dy = cy + ch / 2f + dp(18f)
-            val gapD = dp(10f)
-            val x0 = width / 2f - (n - 1) * gapD / 2f
-            for (i in 0 until n) {
-                val on = clamp01(1f - abs(i - centreF))
-                dotP.color = Color.WHITE
-                dotP.alpha = ((70f + 185f * on) * q).toInt()
-                val wDot = dp(3f) + dp(5f) * on
-                c.drawRoundRect(x0 + i * gapD - wDot, dy - dp(3f), x0 + i * gapD + wDot, dy + dp(3f), dp(3f), dp(3f), dotP)
-            }
-        }
     }
 }
 

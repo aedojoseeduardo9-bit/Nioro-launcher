@@ -25,7 +25,7 @@ class MainActivity : Activity() {
         const val EXTRA_BOX = "box"
         /** abre el menú de todas las apps al llegar al inicio (desde Nioro Box) */
         const val EXTRA_APPS = "apps"
-        /** abrir el inicio directamente en «Quitar apps» (Tarjetas, Barra lateral, Minimalista y Zen) */
+        /** abrir el inicio directamente en «Quitar apps» (Barra lateral, Minimalista y Zen) */
         const val EXTRA_REMOVE = "quitar"
         /** entrar o salir del Gaming Mode (lo mismo que 3 toques con 2 dedos) */
         const val EXTRA_GAMING = "gaming"
@@ -441,7 +441,7 @@ class MainActivity : Activity() {
         if (p > 0.001f) {
             // vistas a pantalla completa: el inicio se desvanece casi del todo para que sus iconos
             // no se mezclen con los del cajón mientras sube con el dedo (rejilla y abanico lo dejan ver)
-            val see = recentsP > drawerP || Prefs.drawerStyle == 1 || Prefs.drawerStyle == 2
+            val see = recentsP > drawerP || drawer.effectiveStyle == 1 || drawer.effectiveStyle == 2
             val keep = if (see) 0.35f else 0.85f
             // a pantalla completa y con el desenfoque del sistema (Android 12+) sobra la foto difuminada
             // del inicio: hacerla dibuja todo el inicio en la CPU en el primer fotograma (tirón al abrir)
@@ -512,7 +512,7 @@ class MainActivity : Activity() {
         val homeKeys = Prefs.homeKeys()
         val dockKeys = Prefs.dockKeys()
         if (where == 2 && screen.canRemove) {
-            // Tarjetas, Barra lateral, Minimalista y Zen: la pantalla ya enseña las apps; quitarla, al instante
+            // Barra lateral, Minimalista y Zen: la pantalla ya enseña las apps; quitarla, al instante
             items.add(MenuView.Item("Quitar de la pantalla", Glyphs.TRASH) { removeFromScreen(e) })
         } else if (e.key in homeKeys) {
             // en «Sin cajón» el inicio es el único sitio de las apps: quitarla la perdería
@@ -694,7 +694,7 @@ class MainActivity : Activity() {
             } catch (t: Throwable) {
             }
         })
-        // Tarjetas, Barra lateral, Minimalista y Zen: basurero en todas las apps a la vez
+        // Barra lateral, Minimalista y Zen: basurero en todas las apps a la vez
         if (screen.canRemove) items.add(0, MenuView.Item("Quitar apps", Glyphs.TRASH) { screen.setRemoving(true) })
         items.add(MenuView.Item("Vista de apps: siguiente estilo", Glyphs.GRID) {
             Prefs.drawerStyle = (Prefs.drawerStyle + 1) % SettingsActivity.DRAWER.size
@@ -715,7 +715,7 @@ class MainActivity : Activity() {
         override fun prewarmDrawer() {
             // Rejilla y Abanico dejan ver el inicio difuminado: la foto se hace ya, al apoyar el dedo,
             // y no en el primer fotograma de la apertura (ahí provocaba un tirón)
-            val st = Prefs.drawerStyle
+            val st = drawer.effectiveStyle
             if ((st == 1 || st == 2) && Prefs.blur && !Prefs.saver && !CrashGuard.safeMode && !backdrop.tried && drawerP == 0f && recentsP == 0f) {
                 backdrop.capture(home)
                 root.removeCallbacks(dropWarm)
@@ -829,6 +829,11 @@ class MainActivity : Activity() {
         override fun onTouchStart() = menu.dismiss()
         override fun onAddHome(e: AppEntry) = drawerCb.onAddHome(e)
         override fun onRemove(e: AppEntry) = removeFromScreen(e)
+        // Zen: mantener el dedo en un hueco abre todas las apps (en panal)
+        override fun onHoldEmpty() {
+            menu.dismiss()
+            if (!noDrawer() && !drawer.isOpen) drawer.open(home.launchpadX())
+        }
     }
 
     private var removedHint = false
@@ -842,7 +847,7 @@ class MainActivity : Activity() {
     }
 
     /**
-     * Quita una app de la pantalla de inicio en los modos sin páginas de iconos (Tarjetas, Barra lateral,
+     * Quita una app de la pantalla de inicio en los modos sin páginas de iconos (Barra lateral,
      * Minimalista y Zen), al instante. Como esos modos enseñan todas las apps, quitarla es ocultarla
      * (se recupera en Ajustes); en el Zen con «Favoritas», solo deja de ser favorita.
      */
@@ -908,6 +913,8 @@ class MainActivity : Activity() {
             screen.apply(m)
             home.refreshStyle()
         }
+        // el Zen abre sus apps en panal (al mantener el dedo y desde el borde de abajo)
+        drawer.styleOverride = if (m == ScreenModes.ZEN) 6 else -1
         if (m == ScreenModes.BOX) showBox() else hideBox()
         // la intro solo al entrar (no al volver de una app ni al reiniciarse el launcher)
         if (m == ScreenModes.GAMING) showGaming(gamingIntro || m != last) else hideGaming()

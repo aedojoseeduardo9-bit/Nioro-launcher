@@ -33,6 +33,8 @@ abstract class AppsView(ctx: Context) : View(ctx) {
         fun onRemove(e: AppEntry) {}
         /** se salió del modo «Quitar apps» (botón Listo) */
         fun onRemoveDone() {}
+        /** se mantuvo el dedo en un hueco del inicio (Zen): abrir todas las apps en panal */
+        fun onHoldEmpty() {}
     }
 
     var listener: Listener? = null

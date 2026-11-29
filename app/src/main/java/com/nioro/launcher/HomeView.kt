@@ -773,7 +773,7 @@ class HomeView(ctx: Context) : View(ctx) {
         val hadDock = slots.isNotEmpty() && dockUnit > 0f
         val oldRest = if (hadDock) restWidth() + dockShrink.value else 0f
         slots.clear()
-        // sin menú de apps ("Sin cajón", Mosaico, Tarjetas, Barra lateral, Minimalista): sin botón de apps en el dock
+        // sin menú de apps ("Sin cajón", Mosaico, Barra lateral, Minimalista): sin botón de apps en el dock
         val lp = S.b(S.K_LAUNCHPAD) && !ScreenModes.drawerOff()
         val rc = S.b(S.K_RECENTS)
         val lpRight = S.b(S.K_LP_RIGHT)

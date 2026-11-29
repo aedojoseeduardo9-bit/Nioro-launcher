@@ -237,8 +237,21 @@ class DrawerHost(ctx: Context) : FrameLayout(ctx) {
         search.layoutParams = lp
     }
 
+    /** vista impuesta por el modo de inicio (el Zen usa siempre el Panal, 6); -1 = la elegida en Ajustes */
+    var styleOverride = -1
+        set(v) {
+            if (field == v) return
+            field = v
+            styleChanged()
+        }
+
+    private fun wantedStyle(): Int = if (styleOverride >= 0) styleOverride else Prefs.drawerStyle
+
+    /** la vista que se usa de verdad (la del modo, si impone una) */
+    val effectiveStyle: Int get() = wantedStyle()
+
     private fun ensureView() {
-        val st = Prefs.drawerStyle
+        val st = wantedStyle()
         if (view != null && st == viewStyle) return
         view?.let { removeView(it) }
         val v: AppsView = when (st) {
@@ -307,7 +320,7 @@ class DrawerHost(ctx: Context) : FrameLayout(ctx) {
 
     /** Llamar cuando cambian los ajustes (estilo de vista, tamaños...). */
     fun styleChanged() {
-        if (!isOpen && Prefs.drawerStyle != viewStyle) {
+        if (!isOpen && wantedStyle() != viewStyle) {
             view?.let { removeView(it) }
             view = null
             viewStyle = -1
@@ -363,7 +376,7 @@ class DrawerHost(ctx: Context) : FrameLayout(ctx) {
                 sp.snap(0f)
                 v.post { if (isOpen && view === v) v.onOpen() }
             }
-            if (Prefs.drawerStyle == 4) Mo.tune(sp, S.MO_DRAWER_OPEN, 140f, 1f) else Mo.tune(sp, S.MO_DRAWER_OPEN, 230f, 0.82f)
+            if (viewStyle == 4) Mo.tune(sp, S.MO_DRAWER_OPEN, 140f, 1f) else Mo.tune(sp, S.MO_DRAWER_OPEN, 230f, 0.82f)
             search.visibility = if (S.b(S.DR_SEARCH)) View.VISIBLE else View.GONE
             search.textSize = 16f * S.p(S.tp(S.TX_SEARCH, S.TP_SIZE))
             search.setTextColor(S.col(S.tp(S.TX_SEARCH, S.TP_COLOR), Color.WHITE))
@@ -506,7 +519,7 @@ class DrawerHost(ctx: Context) : FrameLayout(ctx) {
     override fun onDraw(c: Canvas) {
         val a = clamp01(sp.value)
         scrim.shader = scrimShader
-        scrim.alpha = (255 * a * (1f - pullK * 0.8f) * S.p(S.DR_DIM) * (if (Prefs.drawerStyle == 1 || Prefs.drawerStyle == 2) 0.75f else 1f)).toInt().coerceIn(0, 255)
+        scrim.alpha = (255 * a * (1f - pullK * 0.8f) * S.p(S.DR_DIM) * (if (viewStyle == 1 || viewStyle == 2) 0.75f else 1f)).toInt().coerceIn(0, 255)
         c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), scrim)
     }
 
