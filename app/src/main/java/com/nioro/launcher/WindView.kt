@@ -31,15 +31,15 @@ import kotlin.math.sqrt
  * No hay cuadrícula, ni orden, ni lista: todo se mueve por un campo de viento con remolinos.
  *
  *  - Deslizar el dedo es una ráfaga: empuja las apps que encuentra a su paso y deja estelas de aire.
- *  - Mantener el dedo en un hueco levanta un remolino: las apps cercanas giran a su alrededor y lo
- *    siguen si mueves el dedo; al soltar, salen despedidas.
+ *  - Mantener el dedo en un hueco abre todas las apps en un panal (o, si se elige en sus ajustes,
+ *    levanta un remolino: las apps cercanas giran a su alrededor, lo siguen y al soltar salen despedidas).
  *  - Inclinar el móvil cambia hacia dónde sopla (solo el cambio: sostenerlo quieto no sopla).
  *  - Agitarlo levanta un torbellino que lo revuelve todo y despega las apps pegadas.
  *  - Un imán cerca del móvil (el sensor magnético lo nota) atrae las apps más cercanas a ese borde y
  *    se quedan pegadas allí, como imanes de nevera; se despegan con una ráfaga fuerte o agitando.
  *  - Cuando nadie lo toca, el viento amaina, las apps se posan, aparecen sus nombres y el dibujo se
  *    detiene (cero trabajo en reposo).
- *  - Desde el borde de abajo se sigue abriendo el menú de apps; desde el de arriba, las notificaciones.
+ *  - Desde el borde de abajo se abre el menú de apps (en panal); desde el de arriba, las notificaciones.
  */
 class WindView(ctx: Context) : AppsView(ctx), SensorEventListener {
     override val iconArea: Int = S.IA_HOME
@@ -181,6 +181,11 @@ class WindView(ctx: Context) : AppsView(ctx), SensorEventListener {
             longFired = true
             lift()
             listener?.onMenu(list[i], rectOf(i))
+        } else if (S.i(S.ZW_HOLD) == 0) {
+            // en un hueco: todas las apps en un panal
+            longFired = true
+            buzz(S.HE_LONG)
+            listener?.onHoldEmpty()
         } else {
             // en un hueco: se levanta un remolino
             vortex = true

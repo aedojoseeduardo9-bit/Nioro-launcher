@@ -605,9 +605,10 @@ object S {
     val H_SCALE_PANEL = num("home.panelscale", "Alejar el inicio al abrir paneles", C_HOME, HG, 0f, 25f, 8f)
     val H_DEFAULT_PAGE = num("home.defpage", "Página principal", C_HOME, HG, 1f, 6f, 1f, "")
     val H_LAYOUT = choice("home.layout", "Organización de los iconos", C_HOME, HG, HomeLayout.NAMES, 0, "Panal, Sonrisa, Ola, Dividida... (las apps no cambian de sitio)")
-    val H_SCREEN = choice("home.screen", "Modo de pantalla", C_HOME, HG, ScreenModes.NAMES, 0, "Clásico, sin cajón, mosaico, tarjetas, minimalista, zen o barra lateral")
+    val H_SCREEN = choice("home.screen", "Modo de pantalla", C_HOME, HG, ScreenModes.NAMES, 0, "Clásico, sin cajón, mosaico, minimalista, zen, barra lateral, Nioro Box o Gaming Mode")
     // Windows Phone no tiene dock: en el Mosaico viene apagado
     val H_DOCK_MOSAIC = bool("home.dock.mosaic", "Dock en el modo Mosaico", C_HOME, HG, false)
+    /** del modo Tarjetas, ya retirado: se queda declarado para no mover el resto, pero no se muestra */
     val H_DOCK_CARDS = bool("home.dock.cards", "Dock en el modo Tarjetas", C_HOME, HG, true)
     val H_DOCK_SIDE = bool("home.dock.side", "Dock en el modo Barra lateral", C_HOME, HG, true)
     /** grupo de ajustes del modo Mosaico (estilo Windows Phone) */
@@ -633,6 +634,8 @@ object S {
     val ZW_LABELS = bool("zw.labels", "Nombres cuando amaina", C_HOME, ZWG, true)
     val ZW_CALM = num("zw.calm", "El viento amaina tras", C_HOME, ZWG, 3f, 20f, 8f, " s")
     val ZW_MAG_SENS = choice("zw.magsens", "Sensibilidad al imán", C_HOME, ZWG, arrayOf("Baja (solo imanes fuertes)", "Media", "Alta"), 1, "Si se activa solo (altavoces, fundas con imán), bájala")
+    val ZW_HOLD = choice("zw.hold", "Mantener el dedo en un hueco", C_HOME, ZWG, arrayOf("Abre tus apps en un panal", "Levanta un remolino"), 0,
+        "Desde el borde de abajo también se abren en panal")
     // Nioro Box (panel de escritorio): encendido y cuándo se abre van en su página propia ("_" = fuera de los menús)
     val BX_ON = bool("box.on", "Modo Box", C_HOME, "_Box", false)
     val BX_WHEN = choice("box.when", "Cuándo se abre el panel", C_HOME, "_Box", arrayOf("Al conectar el cargador (y pulsando Inicio mientras carga)", "Siempre al pulsar Inicio estando en el inicio"), 0)

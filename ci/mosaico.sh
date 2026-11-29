@@ -45,9 +45,10 @@ echo "== Zen"
 SVALS="home.screen=5" prefs 0; start; shot z01_zen 5
 g_rafaga() { timeout 20 adb shell input swipe 100 1300 1000 1150 300; }
 REC_S=4 FPS=8 mrec zv1_rafaga g_rafaga
-g_remolino() { timeout 10 adb shell input motionevent DOWN 540 1300; sleep 2.5; for xx in 600 660 720 780; do timeout 5 adb shell input motionevent MOVE $xx 1300; sleep 0.3; done; timeout 10 adb shell input motionevent UP 780 1300; }
-REC_S=6 FPS=5 mrec zv2_remolino g_remolino
+# mantener el dedo en un hueco: todas las apps en un panal (antes, un remolino)
 sleep 11; shot z02_calma 1
+hold 540 1300; sleep 0.4; shot z05_panal_abriendo 0.3; shot z06_panal 1.5
+timeout 20 adb shell input keyevent 4; sleep 2; shot z07_panal_cerrado 1
 # imán simulado: el campo normal y luego uno fuerte hacia la derecha
 timeout 10 adb emu sensor set magnetic-field 22:5:-40 > /dev/null 2>&1; sleep 3
 g_iman() { timeout 10 adb emu sensor set magnetic-field 420:10:-40 > /dev/null 2>&1; }

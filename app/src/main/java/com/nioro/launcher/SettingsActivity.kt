@@ -662,7 +662,6 @@ class SettingsActivity : Activity() {
 
     private fun dockIdFor(m: Int): Int = when (m) {
         ScreenModes.MOSAIC -> S.H_DOCK_MOSAIC
-        ScreenModes.CARDS -> S.H_DOCK_CARDS
         ScreenModes.SIDEBAR -> S.H_DOCK_SIDE
         else -> S.H_DOCK_ZEN
     }
@@ -754,7 +753,7 @@ class SettingsActivity : Activity() {
         }
     }
 
-    /** Mosaico, Tarjetas, Minimalista, Zen y Barra lateral: solo lo que usa cada uno */
+    /** Mosaico, Minimalista, Zen y Barra lateral: solo lo que usa cada uno */
     private fun otherModeSettings(box: LinearLayout, m: Int) {
         if (ScreenModes.dockOptional(m)) {
             val kd = card(box)
@@ -778,7 +777,7 @@ class SettingsActivity : Activity() {
                 item(ko, S.defs[id], false)
             }
         }
-        if (m == ScreenModes.CARDS || m == ScreenModes.ZEN || m == ScreenModes.SIDEBAR) {
+        if (m == ScreenModes.ZEN || m == ScreenModes.SIDEBAR) {
             sectionLabel(box, "Iconos")
             val ki = card(box)
             choice(ki, "Forma de los iconos", SHAPES, Prefs.iconShape, -1, SHAPE_DESC) {
@@ -1066,9 +1065,10 @@ class SettingsActivity : Activity() {
         thumbs.clear()
         var row: LinearLayout? = null
         val perRow = 4
-        val n = ScreenModes.NAMES.size
-        for (i in 0 until n) {
-            if (i % perRow == 0) {
+        // Tarjetas ya no sale (modo retirado)
+        val n = ScreenModes.PICKER.size
+        for ((pos, i) in ScreenModes.PICKER.withIndex()) {
+            if (pos % perRow == 0) {
                 val r = LinearLayout(this)
                 r.orientation = LinearLayout.HORIZONTAL
                 r.setPadding(dp(8f).toInt(), 0, dp(8f).toInt(), 0)

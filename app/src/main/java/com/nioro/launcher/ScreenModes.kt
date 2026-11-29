@@ -29,6 +29,7 @@ object ScreenModes {
     const val CLASSIC = 0
     const val NO_DRAWER = 1
     const val MOSAIC = 2
+    /** retirado: el número queda reservado y quien lo tenía elegido pasa a Clásico */
     const val CARDS = 3
     const val MINIMAL = 4
     const val ZEN = 5
@@ -38,33 +39,38 @@ object ScreenModes {
 
     // los números (0..6) son los valores guardados: no se reordenan
     val NAMES = arrayOf("Clásico", "Sin cajón", "Mosaico", "Tarjetas", "Minimalista", "Zen", "Barra lateral", "Nioro Box", "Gaming Mode")
+    /** los modos que se pueden elegir, en el orden en que salen en Ajustes (sin Tarjetas) */
+    val PICKER = intArrayOf(CLASSIC, NO_DRAWER, MOSAIC, MINIMAL, ZEN, SIDEBAR, BOX, GAMING)
     val DESC = arrayOf(
         "Páginas de iconos y dock. Desliza hacia arriba para ver todas las apps.",
         "Sin menú de apps: todas tus apps viven en las páginas del inicio, como en el iPhone. Deslizar hacia arriba no abre nada. Si vuelves a otro modo, tu inicio queda como estaba.",
         "Calcado de Windows Phone: mosaicos de colores lisos en cuatro tamaños, mosaicos vivos, inclinación al tocar y torniquete. Desliza a la izquierda para la lista de apps con lupa y letras. Mantén pulsado un mosaico para moverlo, cambiar su tamaño o desanclarlo.",
-        "Una app por tarjeta grande: pásalas a los lados con el dedo y toca la del centro para abrirla. Sin menú de apps: el inicio ya lo es.",
+        "(Modo retirado)",
         "Solo el reloj y todas tus apps en una lista de texto grande que se desplaza. Sin iconos, sin dock y sin menú de apps.",
-        "Tus apps flotan en el viento como hojas. Desliza para soplar, mantén el dedo para un remolino, inclina o agita el móvil, y acerca un imán: las apps se pegan a ese borde. Desde el borde de abajo, todas las apps.",
+        "Tus apps flotan en el viento como hojas. Desliza para soplar, inclina o agita el móvil, y acerca un imán: las apps se pegan a ese borde. Mantén el dedo en un hueco (o desliza desde abajo) para ver todas tus apps en un panal.",
         "Una columna con todas tus apps en el borde derecho, a mano del pulgar, con su nombre al lado. Sin menú de apps: el inicio ya lo es.",
         "Tu pantalla de inicio es el panel Nioro Box: reloj, tiempo, fotos, atajos, buscador y más widgets, para quien prefiere algo estático. Deslizar no te saca de él. Mantén pulsado para editarlo; tus apps, con el widget de atajos («Todas las apps»).",
         "En horizontal, como una consola portátil: categorías en una barra (Juegos, Apps, Música, Vídeo…) y sus apps en columna, sobre ondas de luz. Intro al entrar, destellos al abrir y apagado de tubo al salir. Se maneja con el dedo o con un mando. Entra y sal tocando 3 veces con 2 dedos."
     )
 
-    fun mode(): Int = S.i(S.H_SCREEN).coerceIn(0, NAMES.size - 1)
+    fun mode(): Int {
+        val m = S.i(S.H_SCREEN).coerceIn(0, NAMES.size - 1)
+        // Tarjetas se retiró: quien lo tuviera guardado ve el Clásico
+        return if (m == CARDS) CLASSIC else m
+    }
     /** sin páginas de iconos en el inicio */
     fun pagesOff(m: Int = mode()): Boolean = m >= MOSAIC
-    /** sin dock: Minimalista nunca lo tiene; Mosaico, Tarjetas y Barra lateral, si se desactiva */
+    /** sin dock: Minimalista nunca lo tiene; Mosaico, Zen y Barra lateral, si se desactiva */
     fun dockOff(m: Int = mode()): Boolean = when (m) {
         MINIMAL -> true
         ZEN -> !S.b(S.H_DOCK_ZEN)
         MOSAIC -> !S.b(S.H_DOCK_MOSAIC)
-        CARDS -> !S.b(S.H_DOCK_CARDS)
         SIDEBAR -> !S.b(S.H_DOCK_SIDE)
         BOX, GAMING -> true
         else -> false
     }
     /** ¿se puede quitar el dock en este modo? */
-    fun dockOptional(m: Int): Boolean = m == MOSAIC || m == CARDS || m == SIDEBAR || m == ZEN
+    fun dockOptional(m: Int): Boolean = m == MOSAIC || m == SIDEBAR || m == ZEN
     /** el Mosaico, como Windows Phone, no lleva el reloj grande del inicio (salvo que se pida) */
     fun clockOff(m: Int = mode()): Boolean = (m == MOSAIC && !S.b(S.MZ_CLOCK)) || m == BOX || m == GAMING
 
@@ -73,11 +79,11 @@ object ScreenModes {
     /** el Zen ocupa toda la pantalla (las apps flotan también sobre el reloj) */
     fun fullArea(m: Int = mode()): Boolean = m == ZEN
     /** el centro del inicio lo ocupa una vista de apps (ScreenHost) */
-    fun embedded(m: Int): Boolean = m == MOSAIC || m == CARDS || m == MINIMAL || m == SIDEBAR || m == ZEN
+    fun embedded(m: Int): Boolean = m == MOSAIC || m == MINIMAL || m == SIDEBAR || m == ZEN
 }
 
 /**
- * Aloja el diseño que hace de pantalla de inicio en los modos Mosaico, Tarjetas, Minimalista y
+ * Aloja el diseño que hace de pantalla de inicio en los modos Mosaico, Minimalista y
  * Barra lateral. Va justo encima de HomeView (que sigue dibujando reloj y dock) y solo recibe los toques que
  * caen en su zona; el resto sigue llegando al inicio (deslizar, reloj, dock...).
  */
@@ -110,7 +116,6 @@ class ScreenHost(ctx: Context) : FrameLayout(ctx) {
             if (want >= 0) {
                 val v: AppsView = when (want) {
                     ScreenModes.MOSAIC -> MetroView(context)
-                    ScreenModes.CARDS -> CardsView(context)
                     ScreenModes.SIDEBAR -> SideBarView(context)
                     ScreenModes.ZEN -> WindView(context)
                     else -> MinimalListView(context)
@@ -128,6 +133,7 @@ class ScreenHost(ctx: Context) : FrameLayout(ctx) {
                     override fun onAddHome(e: AppEntry) { listener?.onAddHome(e) }
                     override fun onRemove(e: AppEntry) { listener?.onRemove(e) }
                     override fun onRemoveDone() { listener?.onRemoveDone() }
+                    override fun onHoldEmpty() { listener?.onHoldEmpty() }
                 }
                 addView(v, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
                 view = v
@@ -344,21 +350,6 @@ class ScreenModeThumb(ctx: Context, val idx: Int) : View(ctx) {
                     }
                     k += 4
                 }
-            }
-            ScreenModes.CARDS -> {
-                val chh = (bottom - top) * 0.82f
-                val cww = pw * 0.56f
-                val cyy = (top + bottom) / 2f
-                for (k in intArrayOf(-1, 1, 0)) {
-                    val s = if (k == 0) 1f else 0.8f
-                    val x = r.centerX() + k * cww * 0.95f
-                    p.color = cols[(k + 3) % cols.size]
-                    p.alpha = if (k == 0) 255 else 140
-                    c.drawRoundRect(x - cww * s / 2f, cyy - chh * s / 2f, x + cww * s / 2f, cyy + chh * s / 2f, u * 0.8f, u * 0.8f, p)
-                }
-                p.alpha = 255
-                p.color = 0xEEFFFFFF.toInt()
-                c.drawRoundRect(r.centerX() - u * 1.2f, cyy - u * 1.8f, r.centerX() + u * 1.2f, cyy + u * 0.6f, u * 0.5f, u * 0.5f, p)
             }
             ScreenModes.MINIMAL -> {
                 p.color = 0xD9FFFFFF.toInt()

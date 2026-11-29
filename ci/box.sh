@@ -123,8 +123,8 @@ for k in 1 2; do
   echo "vista de apps, vez $k: $(timeout 20 adb shell dumpsys window | grep -m1 mCurrentFocus | tr -d '\r')"
   back; sleep 2
 done
-# basurero en Tarjetas, Barra lateral y Minimalista (modo «Quitar apps») y nada en «Sin cajón»
-SVALS="home.screen=3" prefs 0; fstart --ez quitar true; shot bq01_quitar_tarjetas 1
+# basurero en Zen, Barra lateral y Minimalista (modo «Quitar apps») y nada en «Sin cajón» (Tarjetas ya no existe)
+SVALS="home.screen=5" prefs 0; fstart --ez quitar true; shot bq01_quitar_zen 1
 SVALS="home.screen=6" prefs 0; fstart --ez quitar true; shot bq02_quitar_barra 1
 SVALS="home.screen=4" prefs 0; fstart --ez quitar true; shot bq03_quitar_minimal 1
 SVALS="home.screen=1" prefs 0; fstart; hold 540 1750; shot bq04_sin_cajon_edicion 2; back
