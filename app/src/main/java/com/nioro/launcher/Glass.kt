@@ -129,6 +129,14 @@ class Glass {
     private val pInner = Path()
     /** filo exterior muy fino y oscuro: separa el cristal de fondos claros, como en iOS */
     private val hair = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val tmp2 = RectF()
+
+    /**
+     * Esquinas redondeadas normales en vez de continuas: la GPU las dibuja directamente, sin calcular
+     * una curva en cada fotograma. Para superficies grandes que se desplazan (tarjetas de Ajustes):
+     * en ese tamaño la diferencia no se ve y el desplazamiento va mucho más fluido.
+     */
+    var fast = false
 
     private val fillShader = LinearGradient(
         0f, 0f, 0f, 1f,
@@ -234,7 +242,8 @@ class Glass {
 
         // cuerpo teñido (color sólido o degradado)
         val body: Path = shape ?: pBody
-        if (shape == null) Squircle.path(pBody, r, rr)
+        val rrect = fast && shape == null
+        if (shape == null && !rrect) Squircle.path(pBody, r, rr)
         val baseA = minOf(230f, 58f * al * k * tintOp).toInt().coerceIn(0, 255)
         if (grad) {
             if (gradShader == null || gradA != tint || gradB != tint2) {
@@ -251,7 +260,7 @@ class Glass {
             base.shader = null
             base.color = (tint and 0x00FFFFFF) or (baseA shl 24)
         }
-        c.drawPath(body, base)
+        if (rrect) c.drawRoundRect(r, rr, rr, base) else c.drawPath(body, base)
 
         val fa = minOf(1f, al * minOf(1.35f, k))
         this.m.setScale(1f, r.height())
@@ -259,7 +268,7 @@ class Glass {
         fillShader.setLocalMatrix(this.m)
         fill.shader = fillShader
         fill.alpha = (255f * fa).toInt()
-        c.drawPath(body, fill)
+        if (rrect) c.drawRoundRect(r, rr, rr, fill) else c.drawPath(body, fill)
 
         // lente superior
         if (lensM > 0.01f) {
@@ -275,8 +284,11 @@ class Glass {
                 c.drawPath(shape, lens)
             } else {
                 val lr = maxOf(0f, rr - inset)
-                Squircle.path(pLens, tmp, lr)
-                c.drawPath(pLens, lens)
+                if (rrect) c.drawRoundRect(tmp, lr, lr, lens)
+                else {
+                    Squircle.path(pLens, tmp, lr)
+                    c.drawPath(pLens, lens)
+                }
             }
         }
 
@@ -287,7 +299,7 @@ class Glass {
             causticShader.setLocalMatrix(this.m)
             caustic.shader = causticShader
             caustic.alpha = (255f * fa * causM).toInt().coerceIn(0, 255)
-            c.drawPath(body, caustic)
+            if (rrect) c.drawRoundRect(r, rr, rr, caustic) else c.drawPath(body, caustic)
         }
 
         // borde especular
@@ -304,8 +316,14 @@ class Glass {
                 c.drawPath(shape, rim)
             } else {
                 val hw = sw / 2f
-                Squircle.path(pRim, r.left + hw, r.top + hw, r.right - hw, r.bottom - hw, maxOf(0f, rr - hw))
-                c.drawPath(pRim, rim)
+                if (rrect) {
+                    tmp2.set(r.left + hw, r.top + hw, r.right - hw, r.bottom - hw)
+                    val rh = maxOf(0f, rr - hw)
+                    c.drawRoundRect(tmp2, rh, rh, rim)
+                } else {
+                    Squircle.path(pRim, r.left + hw, r.top + hw, r.right - hw, r.bottom - hw, maxOf(0f, rr - hw))
+                    c.drawPath(pRim, rim)
+                }
             }
         }
         // borde interior oscuro (solo en la forma de esquinas continuas)
@@ -314,13 +332,19 @@ class Glass {
             inner.strokeWidth = iw
             inner.color = Color.argb((34f * al * innerM).toInt().coerceIn(0, 255), 0, 0, 0)
             val i2 = iw * 1.5f + (sw - dp(1.1f)).coerceAtLeast(0f)
-            Squircle.path(pInner, r.left + i2, r.top + i2, r.right - i2, r.bottom - i2, maxOf(0f, rr - i2))
-            c.drawPath(pInner, inner)
+            if (rrect) {
+                tmp2.set(r.left + i2, r.top + i2, r.right - i2, r.bottom - i2)
+                val ri = maxOf(0f, rr - i2)
+                c.drawRoundRect(tmp2, ri, ri, inner)
+            } else {
+                Squircle.path(pInner, r.left + i2, r.top + i2, r.right - i2, r.bottom - i2, maxOf(0f, rr - i2))
+                c.drawPath(pInner, inner)
+            }
         }
         // filo exterior de un pelo (0,6 dp) que da definición al borde, como los recuadros de Apple
         hair.strokeWidth = dp(0.6f)
         hair.color = Color.argb((30f * al).toInt().coerceIn(0, 255), 0, 0, 0)
-        c.drawPath(body, hair)
+        if (rrect) c.drawRoundRect(r, rr, rr, hair) else c.drawPath(body, hair)
     }
 }
 

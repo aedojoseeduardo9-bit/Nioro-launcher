@@ -287,8 +287,9 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
     private fun breathing(): Boolean = active && breatheStart > 0L && !dimmed && !(nightOn && !peek) && pageHas("breathe")
 
     private fun frame(): Boolean {
+        val more = sheetFling()
         invalidate()
-        return breathing()
+        return breathing() || more
     }
 
     // ================================================================ Reloj del panel (una vez por segundo)
@@ -758,6 +759,43 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
             drawNight(c)
             return
         }
+        // con una hoja abierta (añadir widget, nueva página) el panel de detrás se graba una vez y se
+        // reutiliza: al desplazar la hoja solo se redibuja ella (antes, todos los widgets en cada fotograma)
+        val frozen = sheet != 0 && sheetP.value > 0.98f && c.isHardwareAccelerated && !photoOpen && photoP.value <= 0.005f
+        if (frozen) {
+            if (!panelNodeOk || panelNodeW != width || panelNodeH != height) {
+                panelNode.setPosition(0, 0, width, height)
+                val rc = panelNode.beginRecording(width, height)
+                try {
+                    drawPanel(rc)
+                } finally {
+                    panelNode.endRecording()
+                }
+                panelNodeOk = true
+                panelNodeW = width
+                panelNodeH = height
+            }
+            c.drawRenderNode(panelNode)
+        } else {
+            panelNodeOk = false
+            drawPanel(c)
+        }
+        val d = dimP.value
+        if (d > 0.005f) {
+            fill.color = ((d.coerceIn(0f, 1f) * 0.8f * 255f).toInt() shl 24)
+            c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
+        }
+        if (sheet != 0) drawSheet(c)
+        if (photoP.value > 0.005f || photoOpen) drawPhoto(c)
+    }
+
+    private val panelNode = android.graphics.RenderNode("panel")
+    private var panelNodeOk = false
+    private var panelNodeW = 0
+    private var panelNodeH = 0
+
+    /** el panel: fondo, páginas con sus widgets, puntos, pulsación y barra de edición */
+    private fun drawPanel(c: Canvas) {
         drawBg(c)
         hitN = 0
         val sx = if (editing) 0f else shiftX
@@ -789,13 +827,6 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
             c.drawRoundRect(r, rad, rad, fill)
         }
         if (editing) drawEditBar(c)
-        val d = dimP.value
-        if (d > 0.005f) {
-            fill.color = ((d.coerceIn(0f, 1f) * 0.8f * 255f).toInt() shl 24)
-            c.drawRect(0f, 0f, W, height.toFloat(), fill)
-        }
-        if (sheet != 0) drawSheet(c)
-        if (photoP.value > 0.005f || photoOpen) drawPhoto(c)
     }
 
     private fun drawPage(c: Canvas, p: Box.Page, current: Boolean) {
@@ -972,6 +1003,28 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
     private var sheetScroll0 = 0f
     private var sheetMax = 0f
     private val sheetClip = RectF()
+    /** inercia: al soltar, la hoja sigue con la velocidad del dedo y frena sola */
+    private var sheetVel = 0f
+    private var sheetLastT = 0L
+
+    private fun sheetFling(): Boolean {
+        if (sheetVel == 0f) return false
+        if (sheet == 0) {
+            sheetVel = 0f
+            return false
+        }
+        val t = android.os.SystemClock.uptimeMillis()
+        val dt = ((t - sheetLastT) / 1000f).coerceIn(0.001f, 0.05f)
+        sheetLastT = t
+        sheetScroll += sheetVel * dt
+        sheetVel *= kotlin.math.exp(-4.2f * dt)
+        if (sheetScroll <= 0f || sheetScroll >= sheetMax) {
+            sheetScroll = sheetScroll.coerceIn(0f, sheetMax)
+            sheetVel = 0f
+        }
+        if (abs(sheetVel) < dp(20f)) sheetVel = 0f
+        return sheetVel != 0f
+    }
 
     private fun drawSheet(c: Canvas) {
         val a = sheetP.value.coerceIn(0f, 1f)
@@ -1414,6 +1467,8 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
                     return true
                 }
                 if (sheet != 0) {
+                    // poner el dedo detiene la inercia
+                    sheetVel = 0f
                     sheetScroll0 = sheetScroll
                     return true
                 }
@@ -1476,6 +1531,7 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
                 vt?.addMovement(e)
                 vt?.computeCurrentVelocity(1000)
                 val vx = vt?.xVelocity ?: 0f
+                val vy = vt?.yVelocity ?: 0f
                 vt?.recycle()
                 vt = null
                 if (photoOpen) {
@@ -1484,6 +1540,11 @@ class BoxView(private val act: BoxCtl) : View(act.act), SensorEventListener {
                 }
                 if (sheet != 0) {
                     if (!moved) sheetTap(x, y)
+                    else if (sheetMax > 0f && abs(vy) > dp(250f)) {
+                        sheetVel = (-vy).coerceIn(-dp(7000f), dp(7000f))
+                        sheetLastT = android.os.SystemClock.uptimeMillis()
+                        ticker.kick()
+                    }
                     return true
                 }
                 if (editing && dragItem != null) {
