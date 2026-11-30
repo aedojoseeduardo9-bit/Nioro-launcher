@@ -54,14 +54,14 @@ class SettingsActivity : Activity() {
         val RECENTS = arrayOf("Carrusel", "Pila 3D", "Cover Flow", "Rejilla", "Burbujas")
         val DRAWER = arrayOf("Launchpad", "Abanico", "Rejilla", "Lista", "Gravedad", "Playlist", "Panal", "Rueda")
         val DRAWER_DESC = arrayOf(
-            "Páginas a pantalla completa, como el Launchpad del Mac",
-            "Los iconos salen del dock en curva",
-            "Panel de cristal flotante sobre el dock",
-            "Lista alfabética con índice A‑Z",
-            "Los iconos caen como esferas con física real",
-            "Como una lista de Spotify: mantén una app para moverla y deslízala a la derecha para añadirla al inicio",
-            "Un panal que mueves con el dedo, como el reloj de Apple: las del centro se ven grandes",
-            "Una rueda que giras con el dedo, como un iPod: avanza con un clic en cada app"
+            "Páginas a pantalla completa",
+            "Salen del dock en curva",
+            "Panel flotante sobre el dock",
+            "Lista alfabética con índice",
+            "Caen como esferas",
+            "Lista que reordenas con el dedo",
+            "Un panal que mueves con el dedo",
+            "Una rueda que giras con el dedo"
         )
         // el número de cada diseño es su posición: 2 = sin reloj; los nuevos van al final
         val CLOCK = arrayOf(
@@ -69,18 +69,18 @@ class SettingsActivity : Activity() {
             "Minimal", "Anillo", "Palabras", "Lateral", "Burbujas", "Degradado", "Calendario", "Doble zona", "Puntos",
             "Segmentos", "Arco del día"
         ) + ClockFacesPlus.NAMES
-        val THEMES = arrayOf("Liquid Glass", "One UI", "Minimal", "Neón", "Oscuro total", "Cristal claro", "Juguetón", "Rendimiento")
+        val THEMES = arrayOf("Original", "One UI", "Minimal", "Neón", "Oscuro total", "Cristal claro", "Juguetón", "Rendimiento")
         val THEME_COLORS = intArrayOf(
             0xFF3E91FF.toInt(), 0xFF2F7BFF.toInt(), 0xFF64748B.toInt(), 0xFFD946EF.toInt(),
             0xFF1F2937.toInt(), 0xFF7DD3FC.toInt(), 0xFFFB923C.toInt(), 0xFF22C55E.toInt()
         )
         val SHAPES = arrayOf("Squircle", "Círculo", "One UI", "Gota", "Cristal")
         val SHAPE_DESC = arrayOf(
-            "Curva continua como los iconos del iPhone",
-            "Iconos redondos",
-            "Cuadrado de esquinas suaves como Samsung",
-            "Redondos con una esquina en punta",
-            "El dibujo flota sobre cristal teñido con borde brillante"
+            "Esquinas continuas",
+            "Redondos",
+            "Esquinas suaves",
+            "Con una esquina en punta",
+            "Sobre cristal teñido"
         )
         val COLS = arrayOf("3", "4", "5", "6")
         val ROWS = arrayOf("Auto", "4", "5", "6", "7")
@@ -184,25 +184,15 @@ class SettingsActivity : Activity() {
      * Solo usa el propio móvil: nada que instalar en el ordenador ni otra app.
      */
     private fun buildBox(): View = page("Nioro Box", "Tu móvil como panel de escritorio", false) { c ->
-        val intro = text(
-            "Convierte el móvil en un panel para la mesa o la mesita de noche: reloj, tiempo, música, fotos, " +
-                "agenda, temporizadores, noticias, calculadora, atajos y más (39 widgets), en páginas que deslizas. " +
-                "Funciona solo con el móvil: sin programa en el ordenador ni otra app.",
-            13.5f, 400, OneColors.SUB
-        )
-        intro.setPadding(dp(20f).toInt(), dp(4f).toInt(), dp(20f).toInt(), 0)
-        c.addView(intro)
-
         sectionLabel(c, "Panel")
         val k = card(c, dp(6f).toInt())
-        button(k, "Abrir el panel", "Mantenlo pulsado para mover, cambiar el tamaño, añadir o quitar widgets y páginas", Glyphs.GRID) {
+        button(k, "Abrir el panel", "Mantén pulsado para editarlo", Glyphs.GRID) {
             Box.open(this)
         }
 
         sectionLabel(c, "Pantalla de inicio")
         val kh = card(c)
-        toggle(kh, "Usar como pantalla de inicio", "Tu inicio pasa a ser el panel, estático: deslizar no te saca de él y la tecla Atrás no hace nada. " +
-            "Tus apps, en el widget de atajos («Todas»)", ScreenModes.mode() == ScreenModes.BOX) {
+        toggle(kh, "Usar como pantalla de inicio", "Tus apps, en el widget Atajos", ScreenModes.mode() == ScreenModes.BOX) {
             if (it) {
                 Box.prefs(this).edit().putInt("prevScreen", ScreenModes.mode()).apply()
                 S.set(S.H_SCREEN, ScreenModes.BOX.toFloat())
@@ -215,13 +205,11 @@ class SettingsActivity : Activity() {
 
         sectionLabel(c, "Modo Box")
         val k2 = card(c)
-        toggle(k2, "Modo Box", "El panel se abre solo; pulsa Inicio o Atrás para volver a Nioro", S.b(S.BX_ON)) {
+        toggle(k2, "Modo Box", "El panel se abre solo", S.b(S.BX_ON)) {
             S.set(S.BX_ON, if (it) 1f else 0f)
         }
         divider(k2, 0f)
-        choice(k2, "Cuándo se abre", arrayOf("Al conectar el cargador", "Al pulsar Inicio en el inicio"), S.i(S.BX_WHEN), -1,
-            arrayOf("Como un reloj de mesa: al enchufarlo con el inicio a la vista (y pulsando Inicio mientras carga)",
-                "Cada vez que pulses Inicio estando ya en el inicio")) {
+        choice(k2, "Cuándo se abre", arrayOf("Al conectar el cargador", "Al pulsar Inicio en el inicio"), S.i(S.BX_WHEN), -1, null) {
             S.set(S.BX_WHEN, it.toFloat())
         }
 
@@ -234,7 +222,7 @@ class SettingsActivity : Activity() {
         var contSub: TextView? = null
         var useSub: TextView? = null
         val photoPerm = if (Build.VERSION.SDK_INT >= 33) android.Manifest.permission.READ_MEDIA_IMAGES else android.Manifest.permission.READ_EXTERNAL_STORAGE
-        fun st(ok: Boolean, what: String) = if (ok) "Permitido · $what" else "Toca para permitirlo · $what"
+        fun st(ok: Boolean, @Suppress("UNUSED_PARAMETER") what: String) = if (ok) "Permitido" else "Toca para permitir"
         notiSub = button(k3, "Música y notificaciones", st(BoxData.notiOk(this), "ver qué suena y tus avisos"), Glyphs.INFO) {
             if (Build.VERSION.SDK_INT >= 30) tryStartAny(
                 Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
@@ -275,13 +263,8 @@ class SettingsActivity : Activity() {
         val k4 = card(c, dp(6f).toInt())
         val bxSec = Menus.forMenu(PAGE_HOME).firstOrNull { it.title == S.BXG }
         if (bxSec != null) advRow(k4, Glyphs.GEAR, 0xFF8B5CF6.toInt(), "Más ajustes del panel",
-            "Tarjetas, fondo, color, orientación, noche, atenuado y protección OLED") { push(buildSection(bxSec)) }
+            "Aspecto, noche y pantalla") { push(buildSection(bxSec)) }
 
-        val credit = text("Idea y diseño inspirados en PhoneBox, de Ersin Koç (licencia MIT): github.com/ersinkoc/phonebox. " +
-            "Esta versión está hecha desde cero para Nioro. El tiempo viene de Open-Meteo, las divisas de ExchangeRate-API y los " +
-            "titulares de Google Noticias (sin cuentas ni claves).", 12.5f, 400, OneColors.SUB)
-        credit.setPadding(dp(20f).toInt(), dp(16f).toInt(), dp(20f).toInt(), 0)
-        c.addView(credit)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -368,7 +351,7 @@ class SettingsActivity : Activity() {
      * Crea una página: la parte alta muestra un título grande; al desplazar, el título se
      * desvanece y aparece una barra compacta con el título pequeño (como en los Ajustes de Samsung).
      */
-    private fun page(title: String, subtitle: String?, root: Boolean, body: (LinearLayout) -> Unit): View {
+    private fun page(title: String, @Suppress("UNUSED_PARAMETER") subtitle: String?, root: Boolean, body: (LinearLayout) -> Unit): View {
         val frame = FrameLayout(this)
         val scroll = ScrollView(this)
         scroll.isVerticalScrollBarEnabled = false
@@ -385,13 +368,8 @@ class SettingsActivity : Activity() {
         val big = text(title, 34f, 400)
         big.gravity = Gravity.CENTER
         header.addView(big)
-        if (subtitle != null) {
-            val sub = text(subtitle, 14f, 400, OneColors.SUB)
-            sub.gravity = Gravity.CENTER
-            sub.setPadding(0, dp(6f).toInt(), 0, 0)
-            header.addView(sub)
-        }
-        col.addView(header, LinearLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.3f).toInt()))
+        // sin subtítulo: el título basta
+        col.addView(header, LinearLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.22f).toInt()))
         // al desplazar cambia su transparencia: sin esto Android la pintaría aparte en cada fotograma
         header.forceHasOverlappingRendering(false)
         big.forceHasOverlappingRendering(false)
@@ -462,31 +440,17 @@ class SettingsActivity : Activity() {
     }
 
     // ---------------------------------------------------------------- Página principal
-    private fun buildMain(): View = page("Nioro Launcher", "Cristal líquido · dock macOS · One UI", true) { c ->
-        // Tarjeta principal (vista previa + predeterminado)
+    private fun buildMain(): View = page("Nioro Launcher", null, true) { c ->
+        // vista previa; el botón solo aparece si aún no es tu pantalla de inicio
         val hero = card(c)
         val pv = HeroView(this)
-        hero.addView(pv, LinearLayout.LayoutParams(-1, dp(210f).toInt()))
-        val status = text("", 15f, 500)
-        status.gravity = Gravity.CENTER
-        status.setPadding(0, dp(14f).toInt(), 0, dp(4f).toInt())
-        hero.addView(status)
-        val btn = pill("Establecer como pantalla de inicio", true) { makeDefault() }
+        hero.addView(pv, LinearLayout.LayoutParams(-1, dp(200f).toInt()))
+        val btn = pill("Usar como pantalla de inicio", true) { makeDefault() }
         hero.addView(btn, LinearLayout.LayoutParams(-1, dp(52f).toInt()).apply { topMargin = dp(10f).toInt() })
-        heroStatus = {
-            if (isDefaultHome()) {
-                status.text = "✓  Nioro Launcher es tu pantalla de inicio"
-                status.setTextColor(0xFF7CE0A3.toInt())
-                btn.visibility = View.GONE
-            } else {
-                status.text = "Nioro Launcher aún no es tu pantalla de inicio"
-                status.setTextColor(OneColors.SUB)
-                btn.visibility = View.VISIBLE
-            }
-        }
+        heroStatus = { btn.visibility = if (isDefaultHome()) View.GONE else View.VISIBLE }
         heroStatus?.invoke()
 
-        // Buscador de todos los ajustes (arriba: es lo más rápido para encontrar algo)
+        // buscador
         val sk = card(c, dp(4f).toInt())
         val sr = LinearLayout(this)
         sr.orientation = LinearLayout.HORIZONTAL
@@ -496,121 +460,96 @@ class SettingsActivity : Activity() {
         val sg = View(this)
         sg.background = GlyphDrawable(Glyphs.SEARCH, 22f, 0xCCFFFFFF.toInt())
         sr.addView(sg, LinearLayout.LayoutParams(dp(22f).toInt(), dp(22f).toInt()))
-        sr.addView(text("Buscar entre " + S.count() + " ajustes", 16f, 400, OneColors.SUB).apply { setPadding(dp(14f).toInt(), 0, 0, 0) })
+        sr.addView(text("Buscar", 16f, 400, OneColors.SUB).apply { setPadding(dp(14f).toInt(), 0, 0, 0) })
         sr.setOnClickListener { push(buildSearch()) }
         sk.addView(sr)
 
-        // Atajos a lo más usado para personalizar
-        sectionLabel(c, "Personaliza en un toque")
-        quickCard(c)
-
-        // Menús agrupados como en los Ajustes de One UI; cada fila enseña lo que tienes elegido ahora
+        // los menús en mosaicos de dos en dos: icono, nombre y lo que tienes elegido
         mainRefresh.clear()
-        sectionLabel(c, "Pantalla de inicio")
-        val g1 = card(c, dp(6f).toInt())
-        categoryRow(g1, PAGE_HOME) { push(buildCategory(PAGE_HOME)) }
-        divider(g1, dp(72f))
-        categoryRow(g1, PAGE_DOCK) { push(buildCategory(PAGE_DOCK)) }
-        divider(g1, dp(72f))
-        categoryRow(g1, PAGE_APPS) { push(buildCategory(PAGE_APPS)) }
-        divider(g1, dp(72f))
-        // Nioro Box: el móvil como panel de escritorio (o como pantalla de inicio)
-        navRow(g1, Glyphs.GRID, 0xFF8B5CF6.toInt(), "Nioro Box", {
+        sectionLabel(c, "Inicio")
+        tileRow(c, tileCat(PAGE_HOME, "Pantalla de inicio"), tileCat(PAGE_DOCK, "Dock"))
+        tileRow(c, tileCat(PAGE_APPS, "Vista de apps"), Tile(Glyphs.GRID, 0xFF8B5CF6.toInt(), "Nioro Box", {
             when {
-                ScreenModes.mode() == ScreenModes.BOX -> "Es tu pantalla de inicio · widgets y fotos"
-                S.b(S.BX_ON) -> "Panel de escritorio · se abre al cargar"
-                else -> "Tu móvil como panel de escritorio"
+                ScreenModes.mode() == ScreenModes.BOX -> "Es tu inicio"
+                S.b(S.BX_ON) -> "Al cargar"
+                else -> "Panel de widgets"
             }
-        }) { push(buildBox()) }
-
-        sectionLabel(c, "Aspecto y movimiento")
-        val g2 = card(c, dp(6f).toInt())
-        categoryRow(g2, PAGE_LOOK) { push(buildCategory(PAGE_LOOK)) }
-        divider(g2, dp(72f))
-        categoryRow(g2, PAGE_MOTION) { push(buildCategory(PAGE_MOTION)) }
-        divider(g2, dp(72f))
-        categoryRow(g2, PAGE_GESTURES) { push(buildCategory(PAGE_GESTURES)) }
-
+        }) { push(buildBox()) })
+        sectionLabel(c, "Estilo")
+        tileRow(c, tileCat(PAGE_LOOK, "Apariencia"), tileCat(PAGE_MOTION, "Animaciones"))
+        tileRow(c, tileCat(PAGE_GESTURES, "Gestos"), tileCat(PAGE_RECENTS, "Recientes"))
         sectionLabel(c, "Sistema")
-        val g3 = card(c, dp(6f).toInt())
-        categoryRow(g3, PAGE_RECENTS) { push(buildCategory(PAGE_RECENTS)) }
-        divider(g3, dp(72f))
-        categoryRow(g3, PAGE_BATTERY) { push(buildCategory(PAGE_BATTERY)) }
-
-        // Actualizar desde GitHub (sin tienda) y Acerca de, juntos
-        sectionLabel(c, "Nioro Launcher")
+        tileRow(c, tileCat(PAGE_BATTERY, "Batería"), tileCat(PAGE_ABOUT, "Acerca de"))
         val g4 = card(c, dp(6f).toInt())
         updateRow(g4)
-        divider(g4, dp(72f))
-        categoryRow(g4, PAGE_ABOUT) { push(buildCategory(PAGE_ABOUT)) }
+    }
 
-        val tip = text(
-            "Mantén presionado el fondo del inicio para el modo edición · desliza hacia arriba para ver todas las apps",
-            12.5f, 400, OneColors.SUB
-        )
-        tip.gravity = Gravity.CENTER
-        tip.setPadding(dp(20f).toInt(), dp(20f).toInt(), dp(20f).toInt(), 0)
-        c.addView(tip)
+    private class Tile(val glyph: Int, val color: Int, val title: String, val summary: () -> String, val run: () -> Unit)
+
+    private fun tileCat(i: Int, title: String) = Tile(CAT_GLYPHS[i], OneColors.CATS[i], title, { catSummary(i) }) { push(buildCategory(i)) }
+
+    /** dos mosaicos de cristal lado a lado, de la misma altura */
+    private fun tileRow(c: LinearLayout, a: Tile, b: Tile) {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        val gap = dp(12f).toInt()
+        row.addView(tile(a), LinearLayout.LayoutParams(0, dp(116f).toInt(), 1f))
+        row.addView(View(this), LinearLayout.LayoutParams(gap, 1))
+        row.addView(tile(b), LinearLayout.LayoutParams(0, dp(116f).toInt(), 1f))
+        c.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = gap })
+    }
+
+    private fun tile(t: Tile): View {
+        val k = LinearLayout(this)
+        k.orientation = LinearLayout.VERTICAL
+        k.background = GlassDrawable(26f, 1f, S.SF_SETTINGS)
+        k.foreground = ripple(dp(26f))
+        val pad = dp(16f).toInt()
+        k.setPadding(pad, pad, pad, dp(14f).toInt())
+        k.addView(CategoryIconView(this, t.glyph, t.color), LinearLayout.LayoutParams(dp(38f).toInt(), dp(38f).toInt()))
+        k.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+        k.addView(oneLine(text(t.title, 16f, 600)))
+        val sub = oneLine(text(t.summary(), 12.5f, 400, OneColors.SUB))
+        sub.setPadding(0, dp(2f).toInt(), 0, 0)
+        k.addView(sub)
+        mainRefresh.add { sub.text = t.summary() }
+        k.setOnClickListener {
+            Hx.fire(it, S.HE_SETTING)
+            // se hunde un poco al tocarlo
+            it.animate().cancel()
+            it.scaleX = 0.96f
+            it.scaleY = 0.96f
+            it.animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(ease).start()
+            t.run()
+        }
+        return k
     }
 
     /** lo que tienes elegido en cada menú, para la portada (una línea) */
     private fun catSummary(i: Int): String = try {
         when (i) {
-            PAGE_HOME -> {
-                val m = ScreenModes.mode()
-                "Modo " + ScreenModes.NAMES[m] + when {
-                    m == ScreenModes.BOX -> " · panel de widgets"
-                    m == ScreenModes.GAMING -> " · consola en horizontal"
-                    m == ScreenModes.CLASSIC || m == ScreenModes.NO_DRAWER -> " · " + Prefs.columns + " columnas · reloj " +
-                        CLOCK.getOrElse(Prefs.clockStyle) { CLOCK[0] }
-                    ScreenModes.clockOff(m) -> ""
-                    else -> " · reloj " + CLOCK.getOrElse(Prefs.clockStyle) { CLOCK[0] }
-                }
+            PAGE_HOME -> ScreenModes.NAMES[ScreenModes.mode()]
+            PAGE_DOCK -> DockDesigns.NAMES.getOrElse(S.i(S.K_DESIGN)) { DockDesigns.NAMES[0] }
+            PAGE_APPS -> DRAWER.getOrElse(Prefs.drawerStyle) { DRAWER[0] }
+            PAGE_LOOK -> ColorThemes.THEMES[Prefs.colorTheme.coerceIn(0, ColorThemes.THEMES.size - 1)].name
+            PAGE_MOTION -> OPEN.getOrElse(Prefs.openAnim) { OPEN[0] }
+            PAGE_RECENTS -> RECENTS.getOrElse(Prefs.recentsAnim) { RECENTS[0] }
+            PAGE_BATTERY -> if (Prefs.saver) "Ahorro" else Screen.hz.toInt().toString() + " Hz"
+            PAGE_ABOUT -> "Versión 1." + Updater.localVersion(this)
+            PAGE_GESTURES -> {
+                var n = 0
+                for (g in S.G_NAMES.indices) if (S.gestAction(g) != S.A_NONE) n++
+                "$n activos"
             }
-            PAGE_DOCK -> "Diseño " + DockDesigns.NAMES.getOrElse(S.i(S.K_DESIGN)) { DockDesigns.NAMES[0] } + " · " +
-                DOCK.getOrElse(Prefs.dockMode) { DOCK[0] }
-            PAGE_APPS -> DRAWER.getOrElse(Prefs.drawerStyle) { DRAWER[0] } + " · " + Prefs.drawerCols + " columnas"
-            PAGE_LOOK -> "Tema " + ColorThemes.THEMES[Prefs.colorTheme.coerceIn(0, ColorThemes.THEMES.size - 1)].name +
-                " · cristal " + Prefs.glass + " %"
-            PAGE_MOTION -> "Abrir: " + OPEN.getOrElse(Prefs.openAnim) { OPEN[0] } + " · volver: " + RETURN.getOrElse(Prefs.returnAnim) { RETURN[0] }
-            PAGE_RECENTS -> "Estilo " + RECENTS.getOrElse(Prefs.recentsAnim) { RECENTS[0] }
-            PAGE_BATTERY -> if (Prefs.saver) "Modo ahorro activado · 60 Hz" else "Hasta " + Screen.hz.toInt() + " Hz solo al moverse"
-            PAGE_ABOUT -> "Versión 1." + Updater.localVersion(this) + " · enviar errores"
-            else -> CAT_SUBS[i]
+            else -> ""
         }
     } catch (t: Throwable) {
-        CAT_SUBS[i]
+        ""
     }
 
     /** subtítulos de la portada que se rehacen al volver a ella */
     private val mainRefresh = ArrayList<() -> Unit>()
 
-    /** fila de menú con icono de color, título y un resumen que se actualiza al volver a la portada */
-    private fun navRow(parent: LinearLayout, glyph: Int, color: Int, title: String, summary: () -> String, run: () -> Unit) {
-        val row = LinearLayout(this)
-        row.orientation = LinearLayout.HORIZONTAL
-        row.gravity = Gravity.CENTER_VERTICAL
-        row.setPadding(dp(14f).toInt(), dp(10f).toInt(), dp(10f).toInt(), dp(10f).toInt())
-        row.background = ripple(dp(22f))
-        row.setOnClickListener {
-            Hx.fire(it, S.HE_SETTING)
-            run()
-        }
-        row.addView(CategoryIconView(this, glyph, color), LinearLayout.LayoutParams(dp(42f).toInt(), dp(42f).toInt()))
-        val texts = LinearLayout(this)
-        texts.orientation = LinearLayout.VERTICAL
-        texts.setPadding(dp(16f).toInt(), 0, dp(8f).toInt(), 0)
-        texts.addView(oneLine(text(title, 17f, 500)))
-        val sub = oneLine(text(summary(), 13.5f, 400, OneColors.SUB))
-        sub.setPadding(0, dp(2f).toInt(), 0, 0)
-        texts.addView(sub)
-        mainRefresh.add { sub.text = summary() }
-        row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
-        val chev = View(this)
-        chev.background = GlyphDrawable(Glyphs.CHEVRON, 18f, 0x80FFFFFF.toInt())
-        row.addView(chev, LinearLayout.LayoutParams(dp(18f).toInt(), dp(18f).toInt()))
-        parent.addView(row)
-    }
 
     /** una sola línea con "…" al final: nada se corta a medias ni empuja la flecha */
     private fun oneLine(t: TextView): TextView {
@@ -625,11 +564,6 @@ class SettingsActivity : Activity() {
             colorThemesCard(c)
             themesCard(c)
             fxCard(c)
-        }
-        if (i == PAGE_GESTURES) {
-            val t = text("Elige qué hace cada gesto en la pantalla de inicio y cómo vibra el launcher.", 13.5f, 400, OneColors.SUB)
-            t.setPadding(dp(20f).toInt(), dp(4f).toInt(), dp(20f).toInt(), 0)
-            c.addView(t)
         }
         basicSettings(c, i)
         // en Pantalla de inicio las secciones van con su modo (dentro de basicSettings)
@@ -736,7 +670,7 @@ class SettingsActivity : Activity() {
             Prefs.clockStyle = it
             gp.invalidate()
         }
-        val tipc = text("Mantén pulsado el reloj en el inicio para cambiar colores, formato, posición y tamaño.", 13f, 400, OneColors.SUB)
+        val tipc = text("Mantén pulsado el reloj para editarlo.", 13f, 400, OneColors.SUB)
         tipc.setPadding(dp(20f).toInt(), dp(6f).toInt(), dp(16f).toInt(), dp(4f).toInt())
         kc.addView(tipc)
 
@@ -797,7 +731,7 @@ class SettingsActivity : Activity() {
             sectionLabel(box, "Reloj")
             val kc = card(box)
             choice(kc, "Diseño del reloj", CLOCK, Prefs.clockStyle, -1, null) { Prefs.clockStyle = it }
-            val tipc = text("Mantén pulsado el reloj en el inicio para cambiar colores, formato, posición y tamaño.", 13f, 400, OneColors.SUB)
+            val tipc = text("Mantén pulsado el reloj para editarlo.", 13f, 400, OneColors.SUB)
             tipc.setPadding(dp(20f).toInt(), dp(6f).toInt(), dp(16f).toInt(), dp(4f).toInt())
             kc.addView(tipc)
         }
@@ -821,10 +755,7 @@ class SettingsActivity : Activity() {
     /** Gaming Mode: sus ajustes y cómo se maneja */
     private fun gamingModeSettings(box: LinearLayout) {
         val kt = card(box, dp(14f).toInt())
-        val tip = text("Toca la pantalla 3 veces seguidas con 2 dedos para entrar y salir desde cualquier modo. " +
-            "Se usa en horizontal. Desliza a los lados para cambiar de categoría y arriba o abajo para elegir; toca la elegida para abrirla. " +
-            "Con un mando: cruceta, A para abrir y L1/R1 para cambiar de categoría. " +
-            "El tema y el fondo también se cambian dentro del Gaming Mode: Ajustes → Tema y fondo.", 13.5f, 400, OneColors.SUB)
+        val tip = text("Entra y sal con 3 toques de 2 dedos.", 13.5f, 400, OneColors.SUB)
         tip.setPadding(dp(18f).toInt(), 0, dp(16f).toInt(), 0)
         kt.addView(tip)
         sectionLabel(box, "Gaming Mode")
@@ -846,8 +777,7 @@ class SettingsActivity : Activity() {
     /** Nioro Box como pantalla de inicio: lo que se usa a diario, y el resto en su página */
     private fun boxModeSettings(box: LinearLayout) {
         val kt = card(box, dp(14f).toInt())
-        val tip = text("Mantén pulsado el panel en el inicio para mover y cambiar el tamaño de las tarjetas, añadir widgets o páginas. " +
-            "En vertical tiene su propia colocación.", 13.5f, 400, OneColors.SUB)
+        val tip = text("Mantén pulsado el panel para editarlo.", 13.5f, 400, OneColors.SUB)
         tip.setPadding(dp(18f).toInt(), 0, dp(16f).toInt(), 0)
         kt.addView(tip)
         sectionLabel(box, "Panel")
@@ -950,7 +880,7 @@ class SettingsActivity : Activity() {
                 val err = CrashGuard.lastError()
                 if (err != null) {
                     divider(k, dp(60f))
-                    button(k, "Enviar el último error", "El launcher se cerró: toca para compartir el informe", Glyphs.INFO) {
+                    button(k, "Enviar el último error", null, Glyphs.INFO) {
                         try {
                             val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, err)
                             startActivity(Intent.createChooser(send, "Enviar informe de error"))
@@ -958,7 +888,7 @@ class SettingsActivity : Activity() {
                         }
                     }
                 }
-                val t = text("Hecho a medida: Kotlin nativo, sin HTML. Física de resortes exacta, cristal líquido dibujado a mano y cero animaciones en reposo.", 13f, 400, OneColors.SUB)
+                val t = text("Nioro Box se inspira en PhoneBox (Ersin Koç, MIT). Tiempo: Open-Meteo · divisas: ExchangeRate-API · noticias: Google Noticias.", 12f, 400, OneColors.SUB)
                 t.setPadding(dp(20f).toInt(), dp(14f).toInt(), dp(20f).toInt(), 0)
                 c.addView(t)
             }
@@ -1007,7 +937,7 @@ class SettingsActivity : Activity() {
             n++
         }
         val rk = card(c, dp(6f).toInt())
-        button(rk, "Restablecer este menú", "Devuelve sus ajustes detallados a los valores originales", Glyphs.BACK) {
+        button(rk, "Restablecer este menú", null, Glyphs.BACK) {
             for (sec in secs) S.resetIds(sec.ids)
             toast("Restablecido")
         }
@@ -1027,39 +957,6 @@ class SettingsActivity : Activity() {
         }
     }
 
-    /** atajos de la portada: lo que más se cambia al personalizar, a un toque */
-    private fun quickCard(c: LinearLayout) {
-        val k = card(c, dp(12f).toInt())
-        val row = LinearLayout(this)
-        row.orientation = LinearLayout.HORIZONTAL
-        val items = arrayOf(
-            Triple("Modos de\npantalla", Glyphs.HOME, PAGE_HOME),
-            Triple("Diseños\ndel dock", Glyphs.DOCK, PAGE_DOCK),
-            Triple("Vista\nde apps", Glyphs.GRID, PAGE_APPS),
-            Triple("Tema\nde color", Glyphs.PALETTE, PAGE_LOOK),
-            Triple("Nioro\nBox", Glyphs.GRID, -1)
-        )
-        for ((label, glyph, pg) in items) {
-            val col = LinearLayout(this)
-            col.orientation = LinearLayout.VERTICAL
-            col.gravity = Gravity.CENTER_HORIZONTAL
-            col.setPadding(0, dp(6f).toInt(), 0, dp(6f).toInt())
-            col.background = ripple(dp(18f))
-            val tint = if (pg < 0) 0xFF8B5CF6.toInt() else OneColors.CATS[pg]
-            col.addView(CategoryIconView(this, glyph, tint), LinearLayout.LayoutParams(dp(46f).toInt(), dp(46f).toInt()))
-            val t = text(label, 12.5f, 500)
-            t.gravity = Gravity.CENTER
-            t.maxLines = 2
-            t.setPadding(0, dp(8f).toInt(), 0, 0)
-            col.addView(t)
-            col.setOnClickListener {
-                Hx.fire(it, S.HE_SETTING)
-                push(if (pg < 0) buildBox() else buildCategory(pg))
-            }
-            row.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
-        }
-        k.addView(row)
-    }
 
     /** galería de los 7 modos de pantalla: cada miniatura dibuja el modo; tocar uno lo aplica */
     private fun screenModesCard(c: LinearLayout, onPick: (Int) -> Unit) {
@@ -1179,9 +1076,6 @@ class SettingsActivity : Activity() {
      */
     private fun dockDesignsCard(c: LinearLayout) {
         val k = card(c, dp(12f).toInt())
-        val intro = text("Toca un diseño para aplicarlo. Después puedes retocarlo abajo o en «Cristal · Dock».", 13.5f, 400, OneColors.SUB)
-        intro.setPadding(dp(18f).toInt(), 0, dp(14f).toInt(), dp(10f).toInt())
-        k.addView(intro)
         val thumbs = ArrayList<DockDesignThumb>()
         var paintForm: ((Int) -> Unit)? = null
         var reflectSw: OneSwitch? = null
@@ -1237,8 +1131,7 @@ class SettingsActivity : Activity() {
     private fun colorThemesCard(c: LinearLayout) {
         val tk = card(c, dp(14f).toInt())
         tk.addView(text("Tema de color", 16.5f, 500).apply { setPadding(dp(20f).toInt(), 0, 0, dp(2f).toInt()) })
-        tk.addView(text("Inicio, dock, vista de apps, recientes, menús y estos ajustes", 13.5f, 400, OneColors.SUB)
-            .apply { setPadding(dp(20f).toInt(), 0, dp(16f).toInt(), dp(12f).toInt()) })
+        tk.addView(View(this), LinearLayout.LayoutParams(1, dp(10f).toInt()))
         val hs = HorizontalScrollView(this)
         hs.isHorizontalScrollBarEnabled = false
         hs.overScrollMode = View.OVER_SCROLL_NEVER
@@ -1509,7 +1402,7 @@ class SettingsActivity : Activity() {
         texts.setPadding(dp(16f).toInt(), 0, dp(8f).toInt(), 0)
         texts.addView(text("Actualizar", 17f, 500))
         val local = Updater.localVersion(this)
-        val sub = text("Versión 1.$local · toca para buscar actualizaciones", 13.5f, 400, OneColors.SUB)
+        val sub = text("Versión 1.$local", 13.5f, 400, OneColors.SUB)
         sub.setPadding(0, dp(2f).toInt(), 0, 0)
         texts.addView(sub)
         row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
@@ -1686,8 +1579,6 @@ class SettingsActivity : Activity() {
         return b
     }
 
-    private fun categoryRow(parent: LinearLayout, i: Int, run: () -> Unit) =
-        navRow(parent, CAT_GLYPHS[i], OneColors.CATS[i], CAT_TITLES[i], { catSummary(i) }, run)
 
     /** fila con icono, título y subtítulo; devuelve el subtítulo para poder actualizarlo */
     private fun button(parent: LinearLayout, title: String, sub: String?, glyph: Int, run: () -> Unit): TextView? {
