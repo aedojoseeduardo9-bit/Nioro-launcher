@@ -21,14 +21,14 @@ object HomeLayout {
 
     val NAMES = arrayOf("Cuadrícula", "Panal", "Sonrisa", "Ola", "Al alcance del pulgar", "Dividida", "Compacta", "Escalera")
     val DESC = arrayOf(
-        "Filas y columnas parejas, como siempre",
-        "Una fila sí y otra no se desplaza media celda, como un panal de abejas",
-        "Las filas se curvan en un arco suave",
-        "Cada columna sube y baja un poco, como una ola",
-        "Los iconos bajan hacia el dock para llegar con el pulgar; arriba queda aire para el reloj",
-        "Iconos a los dos lados y el centro libre para lucir el fondo de pantalla",
-        "Cuadrícula más estrecha y centrada, con más aire a los lados",
-        "Cada fila se corre un poco a la derecha, como escalones"
+        "Filas y columnas parejas",
+        "Filas alternas desplazadas",
+        "Filas en arco",
+        "Columnas en ola",
+        "Iconos cerca del pulgar",
+        "Iconos a los lados",
+        "Más estrecha y centrada",
+        "Filas en escalera"
     )
 
     /** medidas calculadas de una cuadrícula (se rellena una vez por cambio de tamaño, sin crear objetos al dibujar) */

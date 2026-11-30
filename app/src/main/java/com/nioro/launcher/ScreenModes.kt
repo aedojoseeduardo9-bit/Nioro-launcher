@@ -42,15 +42,15 @@ object ScreenModes {
     /** los modos que se pueden elegir, en el orden en que salen en Ajustes (sin Tarjetas) */
     val PICKER = intArrayOf(CLASSIC, NO_DRAWER, MOSAIC, MINIMAL, ZEN, SIDEBAR, BOX, GAMING)
     val DESC = arrayOf(
-        "Páginas de iconos y dock. Desliza hacia arriba para ver todas las apps.",
-        "Sin menú de apps: todas tus apps viven en las páginas del inicio, como en el iPhone. Deslizar hacia arriba no abre nada. Si vuelves a otro modo, tu inicio queda como estaba.",
-        "Calcado de Windows Phone: mosaicos de colores lisos en cuatro tamaños, mosaicos vivos, inclinación al tocar y torniquete. Desliza a la izquierda para la lista de apps con lupa y letras. Mantén pulsado un mosaico para moverlo, cambiar su tamaño o desanclarlo.",
+        "Páginas de iconos y dock.",
+        "Todas tus apps en las páginas del inicio, sin menú de apps.",
+        "Mosaicos de colores que cambian de tamaño.",
         "(Modo retirado)",
-        "Solo el reloj y todas tus apps en una lista de texto grande que se desplaza. Sin iconos, sin dock y sin menú de apps.",
-        "Tus apps flotan en el viento como hojas. Desliza para soplar, inclina o agita el móvil, y acerca un imán: las apps se pegan a ese borde. Mantén el dedo en un hueco (o desliza desde abajo) para ver todas tus apps en un panal.",
-        "Una columna con todas tus apps en el borde derecho, a mano del pulgar, con su nombre al lado. Sin menú de apps: el inicio ya lo es.",
-        "Tu pantalla de inicio es el panel Nioro Box: reloj, tiempo, fotos, atajos, buscador y más widgets, para quien prefiere algo estático. Deslizar no te saca de él. Mantén pulsado para editarlo; tus apps, con el widget de atajos («Todas las apps»).",
-        "En horizontal, como una consola portátil: categorías en una barra (Juegos, Apps, Música, Vídeo…) y sus apps en columna, sobre ondas de luz. Intro al entrar, destellos al abrir y apagado de tubo al salir. Se maneja con el dedo o con un mando. Entra y sal tocando 3 veces con 2 dedos."
+        "El reloj y una lista de texto con tus apps.",
+        "Tus apps flotan con el viento. Mantén el dedo para verlas en panal.",
+        "Una columna de apps en el borde derecho.",
+        "Un panel de widgets como pantalla de inicio.",
+        "En horizontal, como una consola. Entra y sal con 3 toques de 2 dedos."
     )
 
     fun mode(): Int {

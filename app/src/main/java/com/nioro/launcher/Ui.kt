@@ -226,12 +226,14 @@ class GlyphDrawable(private val kind: Int, private val sizeDp: Float, private va
 class CategoryIconView(ctx: Context, private val kind: Int, private val color: Int) : View(ctx) {
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG)
     private val hi = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        // brillo de cristal superior (se crea al cambiar de tamaño, no en cada dibujo)
+        hi.shader = android.graphics.LinearGradient(0f, 0f, 0f, h.toFloat(), 0x40FFFFFF, 0x00FFFFFF, android.graphics.Shader.TileMode.CLAMP)
+    }
     override fun onDraw(c: Canvas) {
         val r = width.coerceAtMost(height) / 2f
         bg.color = color
         c.drawCircle(width / 2f, height / 2f, r, bg)
-        // brillo de cristal superior
-        hi.shader = android.graphics.LinearGradient(0f, 0f, 0f, height.toFloat(), 0x40FFFFFF, 0x00FFFFFF, android.graphics.Shader.TileMode.CLAMP)
         c.drawCircle(width / 2f, height / 2f, r, hi)
         Glyphs.draw(c, kind, width / 2f, height / 2f, r * 1.05f, Color.WHITE)
     }

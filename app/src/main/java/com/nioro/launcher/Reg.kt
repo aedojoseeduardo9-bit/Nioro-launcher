@@ -612,19 +612,19 @@ object S {
     val H_DOCK_CARDS = bool("home.dock.cards", "Dock en el modo Tarjetas", C_HOME, HG, true)
     val H_DOCK_SIDE = bool("home.dock.side", "Dock en el modo Barra lateral", C_HOME, HG, true)
     /** grupo de ajustes del modo Mosaico (estilo Windows Phone) */
-    const val MZG = "Mosaico (estilo Windows Phone)"
-    val MZ_ACCENT = choice("mz.accent", "Color de los mosaicos", C_HOME, MZG, MetroView.ACCENT_NAMES, 4, "Los 20 colores de acento de Windows Phone, o el color de cada app")
+    const val MZG = "Mosaico"
+    val MZ_ACCENT = choice("mz.accent", "Color de los mosaicos", C_HOME, MZG, MetroView.ACCENT_NAMES, 4, "Un color para todos o el de cada app")
     val MZ_BG = choice("mz.bg", "Fondo", C_HOME, MZG, MetroView.BG_NAMES, 0)
-    val MZ_TRANSP = bool("mz.transp", "Mosaicos transparentes", C_HOME, MZG, false, "El fondo de pantalla solo se ve a través de los mosaicos (Windows Phone 8.1)")
+    val MZ_TRANSP = bool("mz.transp", "Mosaicos transparentes", C_HOME, MZG, false, "Se ve el fondo de pantalla a través")
     val MZ_COLS = choice("mz.cols", "Columnas", C_HOME, MZG, MetroView.COL_NAMES, 1)
-    val MZ_ICONS = choice("mz.icons", "Iconos", C_HOME, MZG, MetroView.ICON_NAMES, 0, "Blancos: los iconos temáticos de Android 13 (si la app los trae)")
+    val MZ_ICONS = choice("mz.icons", "Iconos", C_HOME, MZG, MetroView.ICON_NAMES, 0, "Blancos: iconos temáticos, si la app los trae")
     val MZ_LABELS = bool("mz.labels", "Nombres en los mosaicos", C_HOME, MZG, true)
     val MZ_LIVE = bool("mz.live", "Mosaicos vivos", C_HOME, MZG, true, "De vez en cuando un mosaico gira y enseña su reverso; Reloj y Calendario muestran la hora y el día")
     val MZ_TILT = bool("mz.tilt", "Inclinación al tocar", C_HOME, MZG, true, "El mosaico se hunde hacia donde lo tocas")
     val MZ_TURN = bool("mz.turn", "Animación de torniquete", C_HOME, MZG, true, "Al abrir una app los mosaicos giran sobre el borde izquierdo")
-    val MZ_CLOCK = bool("mz.clock", "Reloj del inicio encima", C_HOME, MZG, false, "Windows Phone no lo tiene; actívalo si lo quieres")
+    val MZ_CLOCK = bool("mz.clock", "Reloj del inicio encima", C_HOME, MZG, false, )
     /** grupo de ajustes del modo Zen (viento) */
-    const val ZWG = "Zen (viento e imanes)"
+    const val ZWG = "Zen"
     val H_DOCK_ZEN = bool("home.dock.zen", "Dock en el modo Zen", C_HOME, HG, false)
     val ZW_APPS = choice("zw.apps", "Apps en el viento", C_HOME, ZWG, arrayOf("Favoritas (dock e inicio)", "Todas"), 0)
     val ZW_TILT = bool("zw.tilt", "Inclinar cambia el viento", C_HOME, ZWG, true, "Al inclinar el móvil el viento sopla hacia el lado que baja")
@@ -640,7 +640,7 @@ object S {
     val BX_ON = bool("box.on", "Modo Box", C_HOME, "_Box", false)
     val BX_WHEN = choice("box.when", "Cuándo se abre el panel", C_HOME, "_Box", arrayOf("Al conectar el cargador (y pulsando Inicio mientras carga)", "Siempre al pulsar Inicio estando en el inicio"), 0)
     /** grupo de ajustes del panel Nioro Box */
-    const val BXG = "Nioro Box (panel de escritorio)"
+    const val BXG = "Nioro Box"
     val BX_LOOK = choice("box.look", "Aspecto de las tarjetas", C_HOME, BXG, arrayOf("Original", "Tarjetas redondeadas", "Plano", "Solo contenido", "Panel continuo"), 0)
     val BX_BG = choice("box.bg", "Fondo", C_HOME, BXG, arrayOf("Violeta oscuro", "Negro AMOLED", "Azul noche", "Grafito"), 0)
     val BX_ACCENT = color("box.accent", "Color de acento", C_HOME, BXG, 13, "Botones, anillos y lo destacado; Automático usa el acento de Nioro")
@@ -729,7 +729,7 @@ object S {
     val K_MAX_SCALE = num("dock.maxscale", "Escala máxima al magnificar", C_DOCK, KG, 100f, 250f, 190f)
     // solo recuerda qué miniatura marcar en la galería (aplicar un diseño cambia los ajustes de verdad)
     val K_DESIGN = choice("dock.design", "Diseño elegido", C_DOCK, "_interno", DockDesigns.NAMES, 0)
-    val K_REFLECT = bool("dock.reflect", "Reflejo de los iconos", C_DOCK, KS, false, "Los iconos se reflejan en el cristal, como en el Mac")
+    val K_REFLECT = bool("dock.reflect", "Reflejo de los iconos", C_DOCK, KS, false, )
     val K_DOUBLE = bool("dock.double", "Doble borde", C_DOCK, KS, false, "Un segundo filo brillante por dentro del dock")
     private const val KD = "Apps abiertas"
     val K_DOTS = bool("dock.dots", "Puntos de apps abiertas", C_DOCK, KD, true)
