@@ -16,7 +16,9 @@ import kotlin.math.min
 
 /** Drawable de cristal para vistas normales (barra de búsqueda, tarjetas de Ajustes). */
 class GlassDrawable(private val radiusDp: Float, private val alphaK: Float = 1f, private val surf: Int = -1) : Drawable() {
-    private val g = Glass()
+    // fondo de vistas normales (tarjetas de Ajustes, buscador): esquinas que la GPU dibuja sin calcular
+    // curvas en cada fotograma, para que desplazar vaya fluido también en móviles de gama media
+    private val g = Glass().apply { fast = true }
     private val r = RectF()
     override fun draw(c: Canvas) {
         val b = bounds

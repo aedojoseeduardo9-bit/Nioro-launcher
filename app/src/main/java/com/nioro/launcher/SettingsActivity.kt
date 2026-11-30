@@ -133,6 +133,8 @@ class SettingsActivity : Activity() {
         stack = FrameLayout(this)
         stack.addView(BackgroundView(this), FrameLayout.LayoutParams(-1, -1))
         setContentView(stack)
+        // el fondo propio tapa toda la ventana: el negro del tema debajo solo gastaría GPU en cada fotograma
+        window.setBackgroundDrawable(null)
         stack.setOnApplyWindowInsetsListener { _, ins ->
             val (t, b) = Compat.bars(ins)
             if (t != insetTop || b != insetBottom) {
@@ -390,6 +392,9 @@ class SettingsActivity : Activity() {
             header.addView(sub)
         }
         col.addView(header, LinearLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.3f).toInt()))
+        // al desplazar cambia su transparencia: sin esto Android la pintaría aparte en cada fotograma
+        header.forceHasOverlappingRendering(false)
+        big.forceHasOverlappingRendering(false)
 
         val content = LinearLayout(this)
         content.orientation = LinearLayout.VERTICAL
@@ -418,6 +423,7 @@ class SettingsActivity : Activity() {
         bar.background = barBg
         val small = text(title, 19f, 500)
         small.alpha = 0f
+        small.forceHasOverlappingRendering(false)
         val sp = FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL)
         sp.leftMargin = dp(if (root) 22f else 60f).toInt()
         bar.addView(small, sp)
@@ -1839,6 +1845,12 @@ class BackgroundView(ctx: Context) : View(ctx) {
     private val base = Paint()
     private val blob1 = Paint(Paint.ANTI_ALIAS_FLAG)
     private val blob2 = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    init {
+        // fondo quieto: se pinta una vez en una textura y al desplazar solo se copia (antes eran tres
+        // degradados de pantalla completa en cada fotograma)
+        setLayerType(LAYER_TYPE_HARDWARE, null)
+    }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         // 6 fondos: Noche azul, Morado, Negro puro, Océano, Atardecer, Bosque
