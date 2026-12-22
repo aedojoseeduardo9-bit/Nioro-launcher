@@ -30,6 +30,13 @@ object Compat {
         return saveOn
     }
 
+    /** ahorrar: el «Modo ahorro» de Nioro o el ahorro de batería del sistema */
+    fun lowPower(ctx: android.content.Context): Boolean = Prefs.saver || powerSave(ctx)
+
+    /** Nothing Phone (1): pantalla OLED de 120 Hz; tiene su propio perfil de ahorro */
+    val nothingPhone1: Boolean =
+        android.os.Build.MANUFACTURER.equals("Nothing", true) && android.os.Build.MODEL == "A063"
+
     private var saveT = -10_000L
     private var saveOn = false
 

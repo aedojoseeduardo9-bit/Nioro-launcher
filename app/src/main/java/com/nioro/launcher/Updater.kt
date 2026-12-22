@@ -65,7 +65,7 @@ object Updater {
      * descarga y abre la confirmación de instalación. No abre Ajustes del sistema por su cuenta.
      */
     fun autoCheck(act: android.app.Activity) {
-        if (!Prefs.autoUpdate || busy) return
+        if (!Prefs.autoUpdate || busy || Compat.powerSave(act)) return
         val now = System.currentTimeMillis()
         if (now - lastAuto < AUTO_EVERY && now - Prefs.lastUpdateCheck < AUTO_EVERY) return
         lastAuto = now

@@ -11,6 +11,11 @@ class LauncherApp : Application() {
         CrashGuard.install(this)
         Prefs.init(this)
         S.init(this)
+        // Nothing Phone (1): el modo ahorro se activa solo la primera vez (luego manda lo que elija el usuario)
+        if (Compat.nothingPhone1 && !Prefs.rawBool("np1Saver", false)) {
+            Prefs.saver = true
+            Prefs.putBool("np1Saver", true)
+        }
     }
 }
 

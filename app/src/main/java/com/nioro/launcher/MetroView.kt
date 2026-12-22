@@ -530,7 +530,7 @@ class MetroView(ctx: Context) : HomeModeView(ctx) {
 
     private fun scheduleFlip() {
         uiHandler.removeCallbacks(flipRun)
-        if (!visibleNow || !S.b(S.MZ_LIVE) || S.b(S.P_REDUCE) || Compat.powerSave(context)) return
+        if (!visibleNow || !S.b(S.MZ_LIVE) || S.b(S.P_REDUCE) || Compat.lowPower(context)) return
         uiHandler.postDelayed(flipRun, 5000L + rnd.nextInt(6000))
     }
 

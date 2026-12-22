@@ -464,7 +464,7 @@ class GamingView(ctx: Context, private val host: Host) : View(ctx) {
     // ---------------------------------------------------------------- Animación
     private fun wavesMoving(): Boolean {
         val mode = S.i(S.GM_WAVES)
-        if (mode >= 2 || Compat.powerSave(context)) return false
+        if (mode >= 2 || Compat.lowPower(context)) return false
         return mode == 1 || now() - lastInput < 12_000L
     }
 

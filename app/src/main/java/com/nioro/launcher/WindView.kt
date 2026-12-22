@@ -319,10 +319,10 @@ class WindView(ctx: Context) : AppsView(ctx), SensorEventListener {
         sensing = true
         baseReady = 0
         try {
-            sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
+            sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sm.registerListener(this, it, if (Compat.lowPower(context)) SensorManager.SENSOR_DELAY_NORMAL else SensorManager.SENSOR_DELAY_UI) }
             // el imán se nota antes con lecturas más seguidas (unas 50 por segundo)
-            // imán a ritmo normal (unas 16 lecturas por segundo: antes 50) y apagado con el ahorro de batería del sistema
-            if (S.b(S.ZW_MAGNET) && !Compat.powerSave(context)) sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
+            // imán a ritmo normal (unas 16 lecturas por segundo: antes 50) y apagado en modo ahorro
+            if (S.b(S.ZW_MAGNET) && !Compat.lowPower(context)) sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
         } catch (t: Throwable) {
         }
     }
