@@ -167,7 +167,7 @@ class GravityView(ctx: Context) : AppsView(ctx), SensorEventListener {
     private fun startSensor() {
         if (!Prefs.tilt || sensing) return
         val s = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return
-        sensing = sm.registerListener(this, s, SensorManager.SENSOR_DELAY_UI)
+        sensing = sm.registerListener(this, s, if (Compat.lowPower(context)) SensorManager.SENSOR_DELAY_NORMAL else SensorManager.SENSOR_DELAY_UI)
     }
 
     private fun stopSensor() {

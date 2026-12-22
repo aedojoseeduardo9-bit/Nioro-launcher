@@ -315,6 +315,8 @@ class DrawerHost(ctx: Context) : FrameLayout(ctx) {
             val c2 = blend(pick, 0xFF000000.toInt(), 0.86f) and 0x00FFFFFF
             intArrayOf(c or 0xB3000000.toInt(), c or 0x8C000000.toInt(), c2 or 0xCC000000.toInt())
         }
+        // OLED del Nothing Phone (1) en ahorro: negro puro, los píxeles apagados no gastan
+        if (Compat.nothingPhone1 && Compat.lowPower(context)) cols.fill(0xFF000000.toInt())
         scrimShader = LinearGradient(0f, 0f, 0f, h, cols, floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
     }
 
@@ -519,7 +521,9 @@ class DrawerHost(ctx: Context) : FrameLayout(ctx) {
     override fun onDraw(c: Canvas) {
         val a = clamp01(sp.value)
         scrim.shader = scrimShader
-        scrim.alpha = (255 * a * (1f - pullK * 0.8f) * S.p(S.DR_DIM) * (if (viewStyle == 1 || viewStyle == 2) 0.75f else 1f)).toInt().coerceIn(0, 255)
+        val black = Compat.nothingPhone1 && Compat.lowPower(context)
+        val dim = if (black) 1f else S.p(S.DR_DIM) * (if (viewStyle == 1 || viewStyle == 2) 0.75f else 1f)
+        scrim.alpha = (255 * a * (1f - pullK * 0.8f) * dim).toInt().coerceIn(0, 255)
         c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), scrim)
     }
 

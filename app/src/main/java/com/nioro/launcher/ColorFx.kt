@@ -54,7 +54,7 @@ object ColorFx {
     private var themeVer = -1
 
     /** los efectos son adorno: fuera con "Reducir movimiento" o en el modo seguro */
-    fun allowed(): Boolean = !S.b(S.P_REDUCE) && !CrashGuard.safeMode
+    fun allowed(): Boolean = !S.b(S.P_REDUCE) && !Prefs.saver && !CrashGuard.safeMode
 
     /** color de la paleta elegida en la posición k (0..1, da la vuelta) */
     fun color(k: Float): Int {

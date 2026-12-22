@@ -859,7 +859,7 @@ class SettingsActivity : Activity() {
             }
             PAGE_BATTERY -> {
                 val k = card(c)
-                toggle(k, "Modo ahorro", "Pantalla a 60 Hz, sin sombras ni desenfoque", Prefs.saver) {
+                toggle(k, "Modo ahorro", "60 Hz, sin sombras, desenfoque, efectos ni animaciones de fondo; menos sensores", Prefs.saver) {
                     Prefs.saver = it
                     Compat.applyRefreshRate(this)
                 }
