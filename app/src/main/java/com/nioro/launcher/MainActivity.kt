@@ -41,6 +41,10 @@ class MainActivity : Activity() {
 
 
     private lateinit var root: FrameLayout
+    private lateinit var widgets: WidgetLayer
+    private var widgetGallery: WidgetGallery? = null
+    private var barTop = 0
+    private var barBottom = 0
     private lateinit var home: HomeView
     private lateinit var drawer: DrawerHost
     private lateinit var recents: RecentsHost
@@ -104,6 +108,8 @@ class MainActivity : Activity() {
         fx = ColorFxView(this)
         val mp = FrameLayout.LayoutParams.MATCH_PARENT
         root.addView(home, FrameLayout.LayoutParams(mp, mp))
+        widgets = WidgetLayer(this, widgetHost)
+        root.addView(widgets, FrameLayout.LayoutParams(mp, mp))
         root.addView(screen, FrameLayout.LayoutParams(mp, mp))
         root.addView(backdrop, FrameLayout.LayoutParams(mp, mp))
         root.addView(drawer, FrameLayout.LayoutParams(mp, mp))
@@ -127,6 +133,10 @@ class MainActivity : Activity() {
         root.setOnApplyWindowInsetsListener { _, ins ->
             val (top, bottom) = Compat.bars(ins)
             home.setInsets(top.toFloat(), bottom.toFloat())
+            barTop = top
+            barBottom = bottom
+            widgets.setInsets(top.toFloat(), bottom.toFloat())
+            widgetGallery?.setInsets(top, bottom)
             drawer.setInsets(top.toFloat(), bottom.toFloat())
             recents.view.insetTop = top.toFloat()
             recents.view.insetBottom = bottom.toFloat()
@@ -315,6 +325,7 @@ class MainActivity : Activity() {
     override fun onStop() {
         wasStopped = true
         home.pauseClock()
+        closeWidgets()
         menu.dismiss()
         overlay.hide()
         home.exitEdit(true)
@@ -355,6 +366,7 @@ class MainActivity : Activity() {
         if (intent?.action == Intent.ACTION_MAIN && (resumed || hasWindowFocus()) && !fromOtherApp) {
             when {
                 menu.showing -> menu.dismiss()
+                widgetGallery != null -> closeWidgets()
                 home.isClockEditing -> home.exitClockEdit()
                 home.isEditing -> home.exitEdit()
                 recents.isOpen -> recents.close()
@@ -375,6 +387,7 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         when {
             menu.showing -> menu.dismiss()
+            widgetGallery != null -> closeWidgets()
             home.isClockEditing -> home.exitClockEdit()
             home.isEditing -> home.exitEdit()
             recents.isOpen -> recents.close()
@@ -405,7 +418,7 @@ class MainActivity : Activity() {
         boxCtl = ctl
         boxHome = v
         // encima del inicio, debajo del menú de apps, recientes y menús
-        root.addView(v, 2, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        root.addView(v, 3, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         home.visibility = View.INVISIBLE
         ctl.applyOrientation()
         v.requestApplyInsets()
@@ -587,9 +600,26 @@ class MainActivity : Activity() {
     private val torchCb = object : android.hardware.camera2.CameraManager.TorchCallback() {
         override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
             torchOn = enabled
+            widgets.refresh()
         }
     }
     private var torchReg = false
+
+    private fun toggleTorch() {
+        try {
+            val cm = getSystemService(Context.CAMERA_SERVICE) as android.hardware.camera2.CameraManager
+            if (!torchReg) {
+                cm.registerTorchCallback(torchCb, null)
+                torchReg = true
+            }
+            val id = cm.cameraIdList.firstOrNull {
+                cm.getCameraCharacteristics(it).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            }
+            if (id != null) cm.setTorchMode(id, !torchOn)
+        } catch (t: Throwable) {
+            Toast.makeText(this, "No se pudo usar la linterna", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     /** ejecuta la acción configurada para el gesto [g] */
     private fun runGesture(g: Int) {
@@ -629,19 +659,7 @@ class MainActivity : Activity() {
             } catch (t: Throwable) {
             }
             S.A_FIRST -> home.goToFirstPage()
-            S.A_TORCH -> try {
-                val cm = getSystemService(Context.CAMERA_SERVICE) as android.hardware.camera2.CameraManager
-                if (!torchReg) {
-                    cm.registerTorchCallback(torchCb, null)
-                    torchReg = true
-                }
-                val id = cm.cameraIdList.firstOrNull {
-                    cm.getCameraCharacteristics(it).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-                }
-                if (id != null) cm.setTorchMode(id, !torchOn)
-            } catch (t: Throwable) {
-                Toast.makeText(this, "No se pudo usar la linterna", Toast.LENGTH_SHORT).show()
-            }
+            S.A_TORCH -> toggleTorch()
             S.A_CAMERA -> try {
                 startActivity(Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             } catch (t: Throwable) {
@@ -701,6 +719,7 @@ class MainActivity : Activity() {
             } catch (t: Throwable) {
             }
         })
+        if (widgets.visibility == View.VISIBLE) items.add(0, MenuView.Item("Widgets", Glyphs.PLUS) { openWidgets() })
         // Barra lateral, Minimalista y Zen: basurero en todas las apps a la vez
         if (screen.canRemove) items.add(0, MenuView.Item("Quitar apps", Glyphs.TRASH) { screen.setRemoving(true) })
         items.add(MenuView.Item("Vista de apps: siguiente estilo", Glyphs.GRID) {
@@ -710,6 +729,68 @@ class MainActivity : Activity() {
         })
         val a = RectF(x - 10f, y - 10f, x + 10f, y + 10f)
         menu.show("Inicio", a, items)
+    }
+
+    // ---------------------------------------------------------------- Widgets del inicio
+    private fun openWidgets() {
+        if (widgetGallery != null || widgets.visibility != View.VISIBLE) return
+        menu.dismiss()
+        val g = WidgetGallery(this, widgets) { closeWidgets() }
+        g.setInsets(barTop, barBottom)
+        widgetGallery = g
+        // encima de todo menos de los efectos
+        root.addView(g, root.indexOfChild(fx), FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+    }
+
+    private fun closeWidgets() {
+        val g = widgetGallery ?: return
+        widgetGallery = null
+        root.removeView(g)
+    }
+
+    private val widgetHost = object : WidgetLayer.Host {
+        override fun torchOn(): Boolean = torchOn
+
+        override fun widgetMenu(item: Widgets.Item, r: RectF) {
+            val list = ArrayList<MenuView.Item>()
+            if (item.id == "counter" || item.id == "water") list.add(MenuView.Item("Volver a cero", Glyphs.MINUS) {
+                Widgets.setCount(this@MainActivity, item.id, 0)
+                widgets.refresh()
+            })
+            list.add(MenuView.Item("Todos los widgets", Glyphs.GRID) { openWidgets() })
+            list.add(MenuView.Item("Quitar widget", Glyphs.TRASH) { widgets.remove(item) })
+            menu.show(Widgets.kind(item.id)?.name ?: "Widget", r, list)
+        }
+
+        override fun widgetTap(id: String) {
+            fun go(i: Intent) {
+                try {
+                    startActivity(i)
+                } catch (t: Throwable) {
+                    Toast.makeText(this@MainActivity, "No hay ninguna app para eso", Toast.LENGTH_SHORT).show()
+                }
+            }
+            when (id) {
+                "clock", "analog", "alarm" -> go(Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS))
+                "date", "month" -> go(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("content://com.android.calendar/time/" + System.currentTimeMillis())))
+                "battery" -> go(Intent(Intent.ACTION_POWER_USAGE_SUMMARY))
+                "ram", "storage" -> go(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))
+                "wifi" -> go(Intent(Settings.ACTION_WIFI_SETTINGS))
+                "bt" -> go(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                "torch" -> {
+                    toggleTorch()
+                }
+                "search" -> if (!noDrawer()) {
+                    drawer.open(home.launchpadX())
+                    drawer.showKeyboard()
+                }
+                "counter", "water" -> {
+                    Widgets.setCount(this@MainActivity, id, Widgets.count(this@MainActivity, id) + 1)
+                    widgets.refresh()
+                }
+                else -> widgets.refresh()
+            }
+        }
     }
 
     // ---------------------------------------------------------------- Puentes
@@ -741,7 +822,10 @@ class MainActivity : Activity() {
             }
         }
         override fun screenArea(top: Float, bottom: Float) = screen.setArea(top, bottom)
-        override fun homeCover(k: Float) = screen.setCover(k)
+        override fun homeCover(k: Float) {
+            screen.setCover(k)
+            widgets.setCover(k)
+        }
         override fun openRecents() {
             menu.dismiss()
             val ctx = applicationContext
@@ -782,8 +866,10 @@ class MainActivity : Activity() {
                 Toast.makeText(this@MainActivity, "No hay una app para eso", Toast.LENGTH_SHORT).show()
             }
         }
+        override fun pageScrolled(p: Float) = widgets.setPage(p)
         override fun editAction(i: Int) {
             when (i) {
+                4 -> openWidgets()
                 0 -> try {
                     startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Fondo de pantalla"))
                 } catch (t: Throwable) {
@@ -922,6 +1008,7 @@ class MainActivity : Activity() {
         }
         // el Zen abre sus apps en panal (al mantener el dedo y desde el borde de abajo)
         drawer.styleOverride = if (m == ScreenModes.ZEN) 6 else -1
+        widgets.visibility = if (ScreenModes.embedded(m) || m == ScreenModes.BOX || m == ScreenModes.GAMING) View.GONE else View.VISIBLE
         if (m == ScreenModes.BOX) showBox() else hideBox()
         // la intro solo al entrar (no al volver de una app ni al reiniciarse el launcher)
         if (m == ScreenModes.GAMING) showGaming(gamingIntro || m != last) else hideGaming()
@@ -956,7 +1043,7 @@ class MainActivity : Activity() {
         val v = GamingView(this, gamingHost)
         gaming = v
         // encima del inicio, debajo del menú de apps, recientes, menús y la animación de abrir
-        root.addView(v, 2, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        root.addView(v, 3, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         home.visibility = View.INVISIBLE
         requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         gamingImmersive(true)

@@ -54,6 +54,8 @@ class HomeView(ctx: Context) : View(ctx) {
         fun screenArea(top: Float, bottom: Float) {}
         /** modo edición o menú del reloj abiertos (0..1): la capa del modo de pantalla se aparta */
         fun homeCover(k: Float) {}
+        /** posición de página (para que los widgets acompañen) */
+        fun pageScrolled(p: Float) {}
     }
 
     class Slot(val kind: Int, val key: String?) { // 0 app, 1 launchpad, 2 recientes, 3 separador
@@ -278,8 +280,8 @@ class HomeView(ctx: Context) : View(ctx) {
     private var fpsLast = 0L
     private var fpsVal = 0f
     private val editLabel = TextPaint(Paint.ANTI_ALIAS_FLAG)
-    private val editNames = arrayOf("Fondo", "Vista de apps", "Animaciones", "Ajustes")
-    private val editGlyphs = intArrayOf(Glyphs.WALLPAPER, Glyphs.GRID, Glyphs.MOTION, Glyphs.GEAR)
+    private val editNames = arrayOf("Fondo", "Vista de apps", "Animaciones", "Ajustes", "Widgets")
+    private val editGlyphs = intArrayOf(Glyphs.WALLPAPER, Glyphs.GRID, Glyphs.MOTION, Glyphs.GEAR, Glyphs.PLUS)
     private var drawerP = 0f
     private var running: Set<String> = emptySet()
 
@@ -1163,6 +1165,7 @@ class HomeView(ctx: Context) : View(ctx) {
 
     // ---------------------------------------------------------------- Dibujo
     override fun onDraw(c: Canvas) {
+        host?.pageScrolled(pageSp.value)
         drawBackdrop(c)
         c.save()
         val enterOn = enterSp.value < 0.9995f || enterSp.active
@@ -1924,11 +1927,12 @@ class HomeView(ctx: Context) : View(ctx) {
 
     private fun editPivotY(): Float = (insetTop + dotsY) / 2f
 
-    private val editVisible = IntArray(4)
-    private var editCount = 4
+    private val editVisible = IntArray(5)
+    private var editCount = 5
 
     private fun refreshEditButtons() {
         editCount = 0
+        editVisible[editCount++] = 4
         if (S.b(S.E_BTN_WALL)) editVisible[editCount++] = 0
         if (S.b(S.E_BTN_VIEW)) editVisible[editCount++] = 1
         if (S.b(S.E_BTN_MOTION)) editVisible[editCount++] = 2
