@@ -45,7 +45,6 @@ class HoneyView(ctx: Context) : AppsView(ctx) {
     private var focusIdx = -1
     private val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val pill = RectF()
     /**
      * Nombre de la app del centro: va en una cápsula de cristal fija abajo (antes iba bajo el icono y
@@ -334,15 +333,9 @@ class HoneyView(ctx: Context) : AppsView(ctx) {
                 focusIdx = i
             }
         }
-        // la app del centro: un anillo de luz suave a su alrededor
         val f = focusIdx
+        // la app del centro solo manda en la cápsula del nombre (sin anillo alrededor del icono)
         val near = 1f - smooth(0.05f, 0.24f, best)
-        if (f in cells.indices && near > 0.01f) {
-            ringPaint.strokeWidth = dp(2f)
-            ringPaint.color = Color.WHITE
-            ringPaint.alpha = (110 * a * near).toInt().coerceIn(0, 255)
-            c.drawCircle(hitX[f], hitY[f], hitS[f] * 0.6f, ringPaint)
-        }
         if (showNames) drawNamePill(c, a, if (f in cells.indices) cells[f].e else null, near)
     }
 
