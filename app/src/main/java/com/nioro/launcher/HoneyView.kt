@@ -2,10 +2,7 @@ package com.nioro.launcher
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.RectF
-import android.text.TextPaint
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import kotlin.math.abs
@@ -42,21 +39,6 @@ class HoneyView(ctx: Context) : AppsView(ctx) {
     private var hitX = FloatArray(0)
     private var hitY = FloatArray(0)
     private var hitS = FloatArray(0)
-    private var focusIdx = -1
-    private val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
-    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val pill = RectF()
-    /**
-     * Nombre de la app del centro: va en una cápsula de cristal fija abajo (antes iba bajo el icono y
-     * tapaba a las vecinas). Al cambiar de app, el nombre viejo sube y se va y el nuevo entra desde abajo.
-     */
-    private var focusKey: String? = null
-    private var prevName = ""
-    private var curName = ""
-    private val focusSp = ticker.add(SpringValue(1f, 300f, 26f, 0.002f))
-    private val pillVis = ticker.add(SpringValue(0f, 260f, 26f, 0.002f))
-    private val showNames: Boolean get() = Prefs.labels && S.b(S.DR_LABELS)
-
     // ---- desplazamiento libre en 2D con inercia y borde elástico
     private val pan = ticker.add(Pan())
 
@@ -187,12 +169,6 @@ class HoneyView(ctx: Context) : AppsView(ctx) {
         }
     }
 
-    init {
-        labelPaint.color = Color.WHITE
-        labelPaint.textAlign = Paint.Align.CENTER
-        dotPaint.color = Color.WHITE
-    }
-
     // ---------------------------------------------------------------- Panal
     private fun layout() {
         val w = width.toFloat()
@@ -201,13 +177,11 @@ class HoneyView(ctx: Context) : AppsView(ctx) {
         iconS = dp(60f)
         d = iconS * 1.16f
         top = insetTop + (if (keyboardUp) dp(20f) else topGap(dp(78f)))
-        // con nombres, abajo queda sitio para la cápsula del nombre
-        bottom = h - bottomInset - (if (showNames) dp(70f) else dp(16f))
+        bottom = h - bottomInset - dp(16f)
         cx0 = w / 2f
         cy0 = (top + bottom) / 2f
         halfW = w / 2f
         halfH = max(dp(120f), (bottom - top) / 2f)
-        Tx.apply(labelPaint, S.TX_LABEL_DRAWER, dp(15f), 600, 0f, 0)
     }
 
     /** espiral de hexágonos: el centro, luego anillos de 6, 12, 18... (índice → q, r, anillo) */
@@ -306,8 +280,6 @@ class HoneyView(ctx: Context) : AppsView(ctx) {
         val p = progress
         val a = clamp01(p * 1.6f)
         if (cells.isEmpty()) return
-        var best = Float.MAX_VALUE
-        focusIdx = -1
         for ((i, cell) in cells.withIndex()) {
             val e = cell.e
             // entrada: anillo a anillo desde el centro, inflándose con un pequeño rebote
@@ -328,56 +300,7 @@ class HoneyView(ctx: Context) : AppsView(ctx) {
             hitS[i] = if (al > 0.05f) size else 0f
             if (al <= 0.01f || sy < top - size || sy > bottom + size) continue
             drawIcon(c, e, sx, sy, size, al)
-            if (dn < best) {
-                best = dn
-                focusIdx = i
-            }
         }
-        val f = focusIdx
-        // la app del centro solo manda en la cápsula del nombre (sin anillo alrededor del icono)
-        val near = 1f - smooth(0.05f, 0.24f, best)
-        if (showNames) drawNamePill(c, a, if (f in cells.indices) cells[f].e else null, near)
-    }
-
-    private fun drawNamePill(c: Canvas, a: Float, e: AppEntry?, near: Float) {
-        // cambió la app del centro: el nombre viejo se va hacia arriba y el nuevo entra
-        if (e != null && e.key != focusKey) {
-            // los nombres se recortan una sola vez, al cambiar (no en cada fotograma)
-            prevName = curName
-            curName = android.text.TextUtils.ellipsize(Tx.str(S.TX_LABEL_DRAWER, e.label), labelPaint, width - dp(104f), android.text.TextUtils.TruncateAt.END).toString()
-            focusKey = e.key
-            Mo.tune(focusSp, S.MO_MENU, 300f, 0.8f)
-            focusSp.snap(0f)
-            focusSp.to(1f)
-            ticker.kick()
-        }
-        // la cápsula se ve mientras hay una app cerca del centro
-        val want = if (e != null && near > 0.3f) 1f else 0f
-        if (pillVis.target != want) {
-            Mo.tune(pillVis, S.MO_MENU, 260f, 0.85f)
-            pillVis.to(want)
-            ticker.kick()
-        }
-        val v = clamp01(pillVis.value)
-        if (v <= 0.01f || curName.isEmpty()) return
-        val f = clamp01(focusSp.value)
-        val hasPrev = prevName.isNotEmpty()
-        // el ancho de la cápsula pasa suave del nombre viejo al nuevo
-        val tw = lerp(labelPaint.measureText(if (hasPrev) prevName else curName), labelPaint.measureText(curName), f) + dp(40f)
-        val ph = dp(40f)
-        val cy = height - bottomInset - dp(36f) + (1f - v) * dp(14f)
-        pill.set(width / 2f - tw / 2f, cy - ph / 2f, width / 2f + tw / 2f, cy + ph / 2f)
-        glass.draw(c, pill, ph / 2f, a * v, true, S.SF_SEARCH)
-        val base = cy + dp(5.5f) + Tx.dy(S.TX_LABEL_DRAWER)
-        c.save()
-        c.clipRect(pill)
-        if (hasPrev && f < 1f) {
-            labelPaint.alpha = Tx.alpha(S.TX_LABEL_DRAWER, a * v * (1f - f))
-            c.drawText(prevName, width / 2f, base - f * dp(16f), labelPaint)
-        }
-        labelPaint.alpha = Tx.alpha(S.TX_LABEL_DRAWER, a * v * f)
-        c.drawText(curName, width / 2f, base + (1f - f) * dp(16f), labelPaint)
-        c.restore()
     }
 
     private fun hit(x: Float, y: Float): Int {
