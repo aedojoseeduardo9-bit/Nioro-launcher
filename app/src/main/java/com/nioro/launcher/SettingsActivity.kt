@@ -94,11 +94,12 @@ class SettingsActivity : Activity() {
         const val PAGE_BATTERY = 6
         const val PAGE_ABOUT = 7
         const val PAGE_GESTURES = 8
+        const val PAGE_ICONS = 9
         private const val REQ_HOME = 7
 
         val CAT_TITLES = arrayOf(
             "Pantalla de inicio", "Dock", "Vista de apps", "Animaciones",
-            "Apps en segundo plano", "Apariencia", "Batería y rendimiento", "Acerca de", "Gestos y vibración"
+            "Apps en segundo plano", "Temas", "Batería y rendimiento", "Acerca de", "Gestos y vibración", "Iconos"
         )
         val CAT_SUBS = arrayOf(
             "Organización, cuadrícula, iconos y reloj",
@@ -106,14 +107,15 @@ class SettingsActivity : Activity() {
             "5 formas de ver todas tus apps",
             "Abrir, volver y cambiar de página",
             "Estilo de recientes y acceso de uso",
-            "Cristal líquido y desenfoque",
+            "Colores, cristal y textos",
             "Ahorro, 120 Hz y consumo",
             "Versión y actualizaciones",
-            "14 gestos, sus acciones y la vibración"
+            "14 gestos, sus acciones y la vibración",
+            "Forma, tamaño, nombres y estilo"
         )
         val CAT_GLYPHS = intArrayOf(
             Glyphs.HOME, Glyphs.DOCK, Glyphs.GRID, Glyphs.MOTION,
-            Glyphs.RECENTS, Glyphs.PALETTE, Glyphs.BATTERY, Glyphs.INFO, Glyphs.MORE
+            Glyphs.RECENTS, Glyphs.PALETTE, Glyphs.BATTERY, Glyphs.INFO, Glyphs.MORE, Glyphs.GRID
         )
     }
 
@@ -150,7 +152,11 @@ class SettingsActivity : Activity() {
         if (AppRepo.apps.isEmpty()) AppRepo.load(this) { if (!isDestroyed) repaintTree(stack) }
         // al repintarse con un tema nuevo vuelve a la categoría donde estabas
         val start = savedInstanceState?.getInt("cat", -1)?.takeIf { it >= 0 } ?: intent.getIntExtra("page", -1)
-        if (start in 0..8) stack.post { push(buildCategory(start), false) }
+        val sub = savedInstanceState?.getString("sub")
+        if (start in 0..PAGE_ICONS) stack.post {
+            push(buildCategory(start), false)
+            if (start == PAGE_LOOK && sub != null) push(buildThemeCatalog(sub), false)
+        }
         // desde el modo edición del panel: directo a sus ajustes
         else if (intent.getBooleanExtra("box", false)) stack.post { push(buildBox(), false) }
     }
@@ -161,12 +167,13 @@ class SettingsActivity : Activity() {
         if (v is ViewGroup) for (i in 0 until v.childCount) repaintTree(v.getChildAt(i))
     }
 
-    /** categoría abierta ahora (-1 = portada); se guarda para recreate() */
-    private var openCat = -1
+    /** qué categoría es cada página abierta, para volver a ella tras recreate() */
+    private val catOf = java.util.WeakHashMap<View, Int>()
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putInt("cat", if (pages.size >= 2) openCat else -1)
+        outState.putInt("cat", pages.asReversed().firstNotNullOfOrNull { catOf[it] } ?: -1)
+        for (p in pages) subOf[p]?.let { outState.putString("sub", it) }
     }
 
     override fun onResume() {
@@ -330,7 +337,6 @@ class SettingsActivity : Activity() {
         if (pages.size < 2 || navBusy) return
         navBusy = true
         val top = pages.removeAt(pages.size - 1)
-        if (pages.size == 1) openCat = -1
         val prev = pages.last()
         val w = stack.width.toFloat()
         // la página que sale ya no responde a toques
@@ -464,71 +470,58 @@ class SettingsActivity : Activity() {
         sr.setOnClickListener { push(buildSearch()) }
         sk.addView(sr)
 
-        // los menús en mosaicos de dos en dos: icono, nombre y lo que tienes elegido
+        // una sola lista ordenada: cómo se ve, qué pantallas hay y el resto
         mainRefresh.clear()
-        sectionLabel(c, "Inicio")
-        tileRow(c, tileCat(PAGE_HOME, "Pantalla de inicio"), tileCat(PAGE_DOCK, "Dock"))
-        tileRow(c, tileCat(PAGE_APPS, "Vista de apps"), Tile(Glyphs.GRID, 0xFF8B5CF6.toInt(), "Nioro Box", {
+        sectionLabel(c, "Personalizar")
+        val g1 = card(c, dp(6f).toInt())
+        catRow(g1, PAGE_LOOK, "Temas")
+        divider(g1, dp(72f))
+        catRow(g1, PAGE_ICONS, "Iconos")
+        divider(g1, dp(72f))
+        catRow(g1, PAGE_MOTION, "Animaciones")
+
+        sectionLabel(c, "Pantallas")
+        val g2 = card(c, dp(6f).toInt())
+        catRow(g2, PAGE_HOME, "Inicio")
+        divider(g2, dp(72f))
+        catRow(g2, PAGE_DOCK, "Dock")
+        divider(g2, dp(72f))
+        catRow(g2, PAGE_APPS, "Vista de apps")
+        divider(g2, dp(72f))
+        catRow(g2, PAGE_RECENTS, "Recientes")
+        divider(g2, dp(72f))
+        val box = {
             when {
                 ScreenModes.mode() == ScreenModes.BOX -> "Es tu inicio"
                 S.b(S.BX_ON) -> "Al cargar"
                 else -> "Panel de widgets"
             }
-        }) { push(buildBox()) })
-        sectionLabel(c, "Estilo")
-        tileRow(c, tileCat(PAGE_LOOK, "Apariencia"), tileCat(PAGE_MOTION, "Animaciones"))
-        tileRow(c, tileCat(PAGE_GESTURES, "Gestos"), tileCat(PAGE_RECENTS, "Recientes"))
+        }
+        val boxSub = advRow(g2, Glyphs.GRID, 0xFF8B5CF6.toInt(), "Nioro Box", box()) { push(buildBox()) }
+        mainRefresh.add { boxSub.text = box() }
+
         sectionLabel(c, "Sistema")
-        tileRow(c, tileCat(PAGE_BATTERY, "Batería"), tileCat(PAGE_ABOUT, "Acerca de"))
+        val g3 = card(c, dp(6f).toInt())
+        catRow(g3, PAGE_GESTURES, "Gestos y vibración")
+        divider(g3, dp(72f))
+        catRow(g3, PAGE_BATTERY, "Batería")
+        divider(g3, dp(72f))
+        catRow(g3, PAGE_ABOUT, "Acerca de")
         val g4 = card(c, dp(6f).toInt())
         updateRow(g4)
     }
 
-    private class Tile(val glyph: Int, val color: Int, val title: String, val summary: () -> String, val run: () -> Unit)
-
-    private fun tileCat(i: Int, title: String) = Tile(CAT_GLYPHS[i], OneColors.CATS[i], title, { catSummary(i) }) { push(buildCategory(i)) }
-
-    /** dos mosaicos de cristal lado a lado, de la misma altura */
-    private fun tileRow(c: LinearLayout, a: Tile, b: Tile) {
-        val row = LinearLayout(this)
-        row.orientation = LinearLayout.HORIZONTAL
-        val gap = dp(12f).toInt()
-        row.addView(tile(a), LinearLayout.LayoutParams(0, dp(116f).toInt(), 1f))
-        row.addView(View(this), LinearLayout.LayoutParams(gap, 1))
-        row.addView(tile(b), LinearLayout.LayoutParams(0, dp(116f).toInt(), 1f))
-        c.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = gap })
-    }
-
-    private fun tile(t: Tile): View {
-        val k = LinearLayout(this)
-        k.orientation = LinearLayout.VERTICAL
-        k.background = GlassDrawable(26f, 1f, S.SF_SETTINGS)
-        k.foreground = ripple(dp(26f))
-        val pad = dp(16f).toInt()
-        k.setPadding(pad, pad, pad, dp(14f).toInt())
-        k.addView(CategoryIconView(this, t.glyph, t.color), LinearLayout.LayoutParams(dp(38f).toInt(), dp(38f).toInt()))
-        k.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
-        k.addView(oneLine(text(t.title, 16f, 600)))
-        val sub = oneLine(text(t.summary(), 12.5f, 400, OneColors.SUB))
-        sub.setPadding(0, dp(2f).toInt(), 0, 0)
-        k.addView(sub)
-        mainRefresh.add { sub.text = t.summary() }
-        k.setOnClickListener {
-            Hx.fire(it, S.HE_SETTING)
-            // se hunde un poco al tocarlo
-            it.animate().cancel()
-            it.scaleX = 0.96f
-            it.scaleY = 0.96f
-            it.animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(ease).start()
-            t.run()
-        }
-        return k
+    private fun catRow(parent: LinearLayout, i: Int, title: String) {
+        val color = if (i == PAGE_ICONS) 0xFF00B8A9.toInt() else OneColors.CATS[i]
+        val sub = advRow(parent, CAT_GLYPHS[i], color, title, catSummary(i)) { push(buildCategory(i)) }
+        mainRefresh.add { sub.text = catSummary(i) }
     }
 
     /** lo que tienes elegido en cada menú, para la portada (una línea) */
     private fun catSummary(i: Int): String = try {
         when (i) {
             PAGE_HOME -> ScreenModes.NAMES[ScreenModes.mode()]
+            PAGE_ICONS -> SHAPES.getOrElse(Prefs.iconShape) { SHAPES[0] }
             PAGE_DOCK -> DockDesigns.NAMES.getOrElse(S.i(S.K_DESIGN)) { DockDesigns.NAMES[0] }
             PAGE_APPS -> DRAWER.getOrElse(Prefs.drawerStyle) { DRAWER[0] }
             PAGE_LOOK -> ColorThemes.THEMES[Prefs.colorTheme.coerceIn(0, ColorThemes.THEMES.size - 1)].name
@@ -558,12 +551,12 @@ class SettingsActivity : Activity() {
         return t
     }
 
-    private fun buildCategory(i: Int): View = page(CAT_TITLES[i], CAT_SUBS[i], false) { c ->
-        openCat = i
+    private fun buildCategory(i: Int): View = categoryPage(i).also { catOf[it] = i }
+
+    private fun categoryPage(i: Int): View = page(CAT_TITLES[i], CAT_SUBS[i], false) { c ->
         if (i == PAGE_LOOK) {
-            colorThemesCard(c)
-            themesCard(c)
-            fxCard(c)
+            themeCatalogs(c)
+            return@page
         }
         basicSettings(c, i)
         // en Pantalla de inicio las secciones van con su modo (dentro de basicSettings)
@@ -623,20 +616,6 @@ class SettingsActivity : Activity() {
             gp.invalidate()
         }
 
-        sectionLabel(box, "Iconos")
-        val k0 = card(box)
-        choice(k0, "Forma de los iconos", SHAPES, Prefs.iconShape, -1, SHAPE_DESC) {
-            if (Prefs.iconShape != it) {
-                Prefs.iconShape = it
-                gp.busy = true
-                gp.invalidate()
-                AppRepo.load(this) {
-                    if (AppRepo.bakedShape == Prefs.iconShape) gp.busy = false
-                    gp.invalidate()
-                }
-            }
-        }
-
         sectionLabel(box, "Cuadrícula")
         val k = card(box)
         choice(k, "Columnas", COLS, (Prefs.columns - 3).coerceIn(0, 3), -1, null) {
@@ -648,21 +627,8 @@ class SettingsActivity : Activity() {
             Prefs.rows = if (it == 0) 0 else it + 3
             gp.invalidate()
         }
-        divider(k, 0f)
-        slider(k, "Tamaño de iconos", 40, 72, Prefs.iconDp, " dp") {
-            Prefs.iconDp = it
-            gp.invalidate()
-        }
-        divider(k, 0f)
-        slider(k, "Tamaño del texto", 9, 16, Prefs.labelSize, " sp") {
-            Prefs.labelSize = it
-            gp.invalidate()
-        }
-        divider(k, 0f)
-        toggle(k, "Mostrar nombres", "Texto bajo cada icono", Prefs.labels) {
-            Prefs.labels = it
-            gp.invalidate()
-        }
+        val ki = card(box, dp(6f).toInt())
+        advRow(ki, Glyphs.GRID, 0xFF00B8A9.toInt(), "Iconos", "Forma, tamaño y nombres") { push(buildCategory(PAGE_ICONS)) }
 
         sectionLabel(box, "Reloj")
         val kc = card(box)
@@ -851,12 +817,7 @@ class SettingsActivity : Activity() {
                     )
                 }
             }
-            PAGE_LOOK -> {
-                val k = card(c)
-                slider(k, "Intensidad del cristal", 20, 100, Prefs.glass, "%") { Prefs.glass = it }
-                divider(k, 0f)
-                toggle(k, "Desenfoque", "Esmerila el fondo al abrir paneles (el fondo de pantalla, desde Android 12)", Prefs.blur) { Prefs.blur = it }
-            }
+            PAGE_ICONS -> iconSettings(c)
             PAGE_BATTERY -> {
                 val k = card(c)
                 toggle(k, "Modo ahorro", "60 Hz, sin sombras, desenfoque, efectos ni animaciones de fondo; menos sensores", Prefs.saver) {
@@ -912,35 +873,180 @@ class SettingsActivity : Activity() {
     private val shownAbove by lazy { setOf(S.H_SCREEN, S.H_DOCK_MOSAIC, S.H_DOCK_CARDS, S.H_DOCK_SIDE, S.H_DOCK_ZEN) }
 
     private fun detailSections(c: LinearLayout, menu: Int, keep: (Menus.Sec) -> Boolean = { true }) {
-        val secs = Menus.forMenu(menu).filter(keep).mapNotNull { sec ->
+        val secs = visibleSecs(menu, keep)
+        if (secs.isEmpty()) return
+        // un solo bloque con pocos apartados claros, en vez de decenas de filas sueltas
+        val groups = secs.groupBy { groupName(it.header) }
+        sectionLabel(c, if (menu == PAGE_ICONS) "Estilo por zona" else "Ajustes avanzados")
+        val k = card(c, dp(6f).toInt())
+        if (groups.size == 1) secRows(k, secs)
+        else {
+            var n = 0
+            for ((name, list) in groups) {
+                if (n > 0) divider(k, dp(72f))
+                val color = ROW_COLORS[n % ROW_COLORS.size]
+                val sub = if (list.size == 1) list[0].title else list.size.toString() + " apartados"
+                advRow(k, Menus.glyph(list[0]), color, name, sub) {
+                    push(if (list.size == 1) buildSection(list[0]) else buildGroup(name, menu, list))
+                }
+                n++
+            }
+        }
+        resetRow(c, "Restablecer este menú", secs)
+    }
+
+    /** secciones de un menú sin los ajustes que ya se muestran arriba */
+    private fun visibleSecs(menu: Int, keep: (Menus.Sec) -> Boolean = { true }): List<Menus.Sec> =
+        Menus.forMenu(menu).filter(keep).mapNotNull { sec ->
             if (sec.ids.none { it in shownAbove }) sec
             else {
                 val ids = sec.ids.filter { it !in shownAbove }.toIntArray()
                 if (ids.isEmpty()) null else Menus.Sec(sec.menu, sec.header, sec.title, sec.kind, ids, sec.order)
             }
         }
-        if (secs.isEmpty()) return
-        var lastHeader = ""
-        var k: LinearLayout? = null
-        var n = 0
-        for (sec in secs) {
-            if (sec.header != lastHeader) {
-                lastHeader = sec.header
-                sectionLabel(c, sec.header)
-                k = card(c, dp(6f).toInt())
-                n = 0
-            }
-            val kk = k ?: continue
-            if (n > 0) divider(kk, dp(72f))
+
+    private fun groupName(header: String): String = when {
+        header == "Más opciones" -> "Posición y opciones"
+        header.startsWith("Física") -> "Física de animación"
+        header.startsWith("Estilos") -> "Estilos de animación"
+        else -> header
+    }
+
+    private fun secRows(k: LinearLayout, secs: List<Menus.Sec>) {
+        for ((n, sec) in secs.withIndex()) {
+            if (n > 0) divider(k, dp(72f))
             val color = ROW_COLORS[(n + sec.kind * 3) % ROW_COLORS.size]
-            advRow(kk, Menus.glyph(sec), color, sec.title, sec.ids.size.toString() + " ajustes") { push(buildSection(sec)) }
-            n++
+            advRow(k, Menus.glyph(sec), color, sec.title, sec.ids.size.toString() + " ajustes") { push(buildSection(sec)) }
         }
+    }
+
+    private fun resetRow(c: LinearLayout, title: String, secs: List<Menus.Sec>) {
         val rk = card(c, dp(6f).toInt())
-        button(rk, "Restablecer este menú", null, Glyphs.BACK) {
+        button(rk, title, null, Glyphs.BACK) {
             for (sec in secs) S.resetIds(sec.ids)
             toast("Restablecido")
         }
+    }
+
+    /** segundo nivel: los apartados de un grupo, separados por su encabezado */
+    private fun buildGroup(name: String, menu: Int, secs: List<Menus.Sec>): View = page(name, CAT_TITLES[menu], false) { c ->
+        val parts = secs.groupBy { it.header }
+        for ((header, list) in parts) {
+            if (parts.size > 1) sectionLabel(c, header.substringAfter("· "))
+            secRows(card(c, dp(6f).toInt()), list)
+        }
+    }
+
+    // ---------------------------------------------------------------- Iconos
+    private fun iconSettings(c: LinearLayout) {
+        val pk = card(c, dp(12f).toInt())
+        val gp = GridPreview(this)
+        pk.addView(gp, LinearLayout.LayoutParams(-1, dp(300f).toInt()))
+        val k = card(c)
+        choice(k, "Forma de los iconos", SHAPES, Prefs.iconShape, -1, SHAPE_DESC) {
+            if (Prefs.iconShape != it) {
+                Prefs.iconShape = it
+                gp.busy = true
+                gp.invalidate()
+                AppRepo.load(this) {
+                    if (AppRepo.bakedShape == Prefs.iconShape) gp.busy = false
+                    gp.invalidate()
+                }
+            }
+        }
+        divider(k, 0f)
+        slider(k, "Tamaño de iconos", 40, 72, Prefs.iconDp, " dp") {
+            Prefs.iconDp = it
+            gp.invalidate()
+        }
+        divider(k, 0f)
+        slider(k, "Tamaño del texto", 9, 16, Prefs.labelSize, " sp") {
+            Prefs.labelSize = it
+            gp.invalidate()
+        }
+        divider(k, 0f)
+        toggle(k, "Mostrar nombres", "Texto bajo cada icono", Prefs.labels) {
+            Prefs.labels = it
+            gp.invalidate()
+        }
+    }
+
+    // ---------------------------------------------------------------- Temas
+    /** qué subcatálogo de Temas es cada página (para volver a él al cambiar de colores) */
+    private val subOf = java.util.WeakHashMap<View, String>()
+
+    private fun themeCatalogs(c: LinearLayout) {
+        val k = card(c, dp(6f).toInt())
+        fun row(key: String, glyph: Int, color: Int, title: String, sub: String) {
+            advRow(k, glyph, color, title, sub) { push(buildThemeCatalog(key)) }
+        }
+        row("colores", Glyphs.PALETTE, 0xFF3E91FF.toInt(), "Colores y fondo",
+            ColorThemes.THEMES[Prefs.colorTheme.coerceIn(0, ColorThemes.THEMES.size - 1)].name)
+        divider(k, dp(72f))
+        row("rapidos", Glyphs.STYLE, 0xFFFF7A45.toInt(), "Temas rápidos", "Cambia todo el aspecto de un toque")
+        divider(k, dp(72f))
+        row("efectos", Glyphs.WALLPAPER, 0xFFFF4D8D.toInt(), "Efectos de color", "Destellos al tocar")
+        divider(k, dp(72f))
+        row("cristal", Glyphs.GEAR, 0xFF00B8A9.toInt(), "Cristal", "Intensidad, desenfoque y cada superficie")
+        divider(k, dp(72f))
+        row("textos", Glyphs.STYLE, 0xFFB45CFF.toInt(), "Textos", "Tamaño, grosor y color")
+        divider(k, dp(72f))
+        row("menu", Glyphs.MORE, 0xFF7C5CFF.toInt(), "Menús", "Menú al mantener pulsado")
+    }
+
+    private fun buildThemeCatalog(key: String): View {
+        val title = when (key) {
+            "colores" -> "Colores y fondo"
+            "rapidos" -> "Temas rápidos"
+            "efectos" -> "Efectos de color"
+            "cristal" -> "Cristal"
+            "textos" -> "Textos"
+            else -> "Menús"
+        }
+        val v = page(title, "Temas", false) { c ->
+            val secs = visibleSecs(PAGE_LOOK)
+            val color = secs.filter { it.title == "Colores y fondo" }
+            val fx = secs.filter { it.title == "Efectos de color" }
+            val glass = secs.filter { it.kind == Menus.K_GLASS }
+            val texts = secs.filter { it.kind == Menus.K_TEXT }
+            fun inline(list: List<Menus.Sec>) {
+                for (sec in list) {
+                    val k = card(c)
+                    for ((n, id) in sec.ids.withIndex()) {
+                        if (n > 0) divider(k, 0f)
+                        item(k, S.defs[id], false)
+                    }
+                }
+                if (list.isNotEmpty()) resetRow(c, "Restablecer estos ajustes", list)
+            }
+            when (key) {
+                "colores" -> {
+                    colorThemesCard(c)
+                    inline(color)
+                }
+                "rapidos" -> themesCard(c)
+                "efectos" -> {
+                    fxCard(c)
+                    inline(fx)
+                }
+                "cristal" -> {
+                    val k = card(c)
+                    slider(k, "Intensidad del cristal", 20, 100, Prefs.glass, "%") { Prefs.glass = it }
+                    divider(k, 0f)
+                    toggle(k, "Desenfoque", "Esmerila el fondo al abrir paneles (el fondo de pantalla, desde Android 12)", Prefs.blur) { Prefs.blur = it }
+                    sectionLabel(c, "Ajustes avanzados")
+                    secRows(card(c, dp(6f).toInt()), glass)
+                    resetRow(c, "Restablecer estos ajustes", glass)
+                }
+                "textos" -> {
+                    secRows(card(c, dp(6f).toInt()), texts)
+                    resetRow(c, "Restablecer estos ajustes", texts)
+                }
+                else -> inline(secs.filter { it !in color && it !in fx && it !in glass && it !in texts })
+            }
+        }
+        subOf[v] = key
+        return v
     }
 
     private fun buildSection(sec: Menus.Sec): View = page(sec.title, CAT_TITLES[sec.menu] + " · " + sec.header, false) { c ->
@@ -1252,7 +1358,7 @@ class SettingsActivity : Activity() {
         })
     }
 
-    private fun advRow(parent: LinearLayout, glyph: Int, color: Int, title: String, sub: String, run: () -> Unit) {
+    private fun advRow(parent: LinearLayout, glyph: Int, color: Int, title: String, sub: String, run: () -> Unit): TextView {
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
@@ -1264,12 +1370,14 @@ class SettingsActivity : Activity() {
         t.orientation = LinearLayout.VERTICAL
         t.setPadding(dp(16f).toInt(), 0, dp(8f).toInt(), 0)
         t.addView(text(title, 17f, 500))
-        t.addView(text(sub, 13.5f, 400, OneColors.SUB).apply { setPadding(0, dp(2f).toInt(), 0, 0) })
+        val st = oneLine(text(sub, 13.5f, 400, OneColors.SUB).apply { setPadding(0, dp(2f).toInt(), 0, 0) })
+        t.addView(st)
         row.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
         val ch = View(this)
         ch.background = GlyphDrawable(Glyphs.CHEVRON, 18f, 0x80FFFFFF.toInt())
         row.addView(ch, LinearLayout.LayoutParams(dp(18f).toInt(), dp(18f).toInt()))
         parent.addView(row)
+        return st
     }
 
     /** fila de un ajuste según su tipo */

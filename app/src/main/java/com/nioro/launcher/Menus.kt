@@ -27,34 +27,12 @@ object Menus {
     private const val LOOK = 5
     private const val BATTERY = 6
     private const val GESTURES = 8
-
-    private fun glassMenu(g: String): Int = when (g) {
-        "Dock" -> DOCK
-        "Barra de búsqueda", "Panel Rejilla", "Panel Lista", "Nombres del Abanico", "Burbuja del índice A‑Z", "Puntos del Launchpad" -> APPS
-        "Tarjetas de recientes", "Botón Cerrar todo" -> RECENTS
-        "Menú contextual", "Tarjetas de Ajustes" -> LOOK
-        else -> HOME
-    }
-
-    private fun textMenu(g: String): Int = when (g) {
-        "Nombres en la vista de apps", "Nombres del Abanico", "Nombres de la Lista", "Letras de la Lista", "Barra de búsqueda", "Letra del índice" -> APPS
-        "Títulos de recientes", "Botón Cerrar todo" -> RECENTS
-        "Texto del menú" -> LOOK
-        else -> HOME
-    }
-
-    private fun iconMenu(g: String): Int = when (g) {
-        "Inicio" -> HOME
-        "Dock" -> DOCK
-        "Recientes" -> RECENTS
-        else -> APPS
-    }
+    private const val ICONS = 9
 
     private fun motionMenu(g: String): Int = when {
         g == "Magnificación del dock" || g.startsWith("Rebote:") -> DOCK
         g == "Abrir vista de apps" || g == "Cerrar vista de apps" || g == "Páginas del Launchpad" || g == "Rebote de listas" -> APPS
         g == "Abrir recientes" || g == "Cerrar recientes" || g == "Carrusel de recientes" || g == "Descartar tarjeta" -> RECENTS
-        g == "Menú contextual" || g == "Interruptores y deslizadores" -> LOOK
         else -> MOTION
     }
 
@@ -97,9 +75,9 @@ object Menus {
             fun split(x: String): Pair<String, String> =
                 if (x.contains(":")) Pair(x.substringBefore(':').trim(), x.substringAfter(':').trim()) else Pair("", x)
             val sec = when (cat) {
-                S.C_GLASS -> Sec(glassMenu(g), "Cristal", g, K_GLASS, arr, order)
-                S.C_TEXT -> Sec(textMenu(g), "Textos", g, K_TEXT, arr, order)
-                S.C_ICON -> Sec(iconMenu(g), "Iconos", "Iconos: " + g, K_ICON, arr, order)
+                S.C_GLASS -> Sec(LOOK, "Cristal", g, K_GLASS, arr, order)
+                S.C_TEXT -> Sec(LOOK, "Textos", g, K_TEXT, arr, order)
+                S.C_ICON -> Sec(ICONS, "Iconos", "Iconos: " + g, K_ICON, arr, order)
                 S.C_MOTION -> {
                     val (pre, rest) = split(g)
                     Sec(motionMenu(g), if (pre.isEmpty()) "Física" else "Física · $pre", rest, K_PHYS, arr, order)
