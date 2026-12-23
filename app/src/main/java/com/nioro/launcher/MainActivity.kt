@@ -1111,6 +1111,8 @@ class MainActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        // el teclado pudo cerrarse mientras no teníamos el foco
+        if (hasFocus) window.decorView.postDelayed({ if (drawer.isOpen) drawer.syncIme() }, 300L)
         // tras un diálogo o un menú las barras pueden volver: en el Gaming Mode se esconden otra vez
         if (hasFocus && gaming != null) gamingImmersive(true)
     }
