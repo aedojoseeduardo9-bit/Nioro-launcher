@@ -42,7 +42,7 @@ class MainActivity : Activity() {
 
     private lateinit var root: FrameLayout
     private lateinit var widgets: WidgetLayer
-    private var widgetGallery: WidgetGallery? = null
+    private var widgetGallery: WidgetPanel? = null
     private var barTop = 0
     private var barBottom = 0
     private lateinit var home: HomeView
@@ -735,7 +735,16 @@ class MainActivity : Activity() {
     private fun openWidgets() {
         if (widgetGallery != null || widgets.visibility != View.VISIBLE) return
         menu.dismiss()
-        val g = WidgetGallery(this, widgets) { closeWidgets() }
+        showWidgetPanel(WidgetGallery(this, widgets, { editWidget(it) }) { closeWidgets() })
+    }
+
+    private fun editWidget(id: String) {
+        menu.dismiss()
+        closeWidgets()
+        showWidgetPanel(WidgetEditor(this, widgets, id) { closeWidgets() })
+    }
+
+    private fun showWidgetPanel(g: WidgetPanel) {
         g.setInsets(barTop, barBottom)
         widgetGallery = g
         // encima de todo menos de los efectos
@@ -757,9 +766,23 @@ class MainActivity : Activity() {
                 Widgets.setCount(this@MainActivity, item.id, 0)
                 widgets.refresh()
             })
+            list.add(MenuView.Item("Personalizar", Glyphs.PALETTE) { editWidget(item.id) })
             list.add(MenuView.Item("Todos los widgets", Glyphs.GRID) { openWidgets() })
             list.add(MenuView.Item("Quitar widget", Glyphs.TRASH) { widgets.remove(item) })
             menu.show(Widgets.kind(item.id)?.name ?: "Widget", r, list)
+        }
+
+        override fun openPlayer() {
+            try {
+                if (!BoxData.notiOk(this@MainActivity)) {
+                    Toast.makeText(this@MainActivity, "Activa Nioro Launcher para ver qué suena", Toast.LENGTH_LONG).show()
+                    startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                } else if (!BoxData.send(this@MainActivity, BoxData.media?.sessionActivity)) {
+                    startActivity(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            } catch (t: Throwable) {
+                Toast.makeText(this@MainActivity, "No hay ninguna app para eso", Toast.LENGTH_SHORT).show()
+            }
         }
 
         override fun widgetTap(id: String) {

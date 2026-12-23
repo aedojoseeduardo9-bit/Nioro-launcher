@@ -543,42 +543,54 @@ class DrawerHost(ctx: Context) : FrameLayout(ctx) {
         val a = clamp01(sp.value) * clamp01(e)
         val cx = width / 2f
         val keyboard = islandSp.target > 0.5f
-        val freeTop = insetTop + dp(80f)
-        val freeBottom = if (keyboard) height - islandIme - ISLAND_H - dp(20f) else height * 0.84f
-        // icono, dos líneas de texto y dos botones: si no cabe todo, el icono se encoge
-        val btnH = dp(48f)
-        val gap = dp(10f)
-        val textH = dp(62f)
-        var r = dp(34f)
-        val need0 = r * 2f + dp(24f) + textH + dp(14f) + btnH * 2f + gap
-        if (need0 > freeBottom - freeTop) r = max(dp(16f), r - (need0 - (freeBottom - freeTop)) / 2f)
-        val need = r * 2f + dp(24f) + textH + dp(14f) + btnH * 2f + gap
-        val top = freeTop + max(0f, (freeBottom - freeTop - need) / 2f)
+        // con el teclado abierto la barra baja a la isla, así que arriba queda sitio libre
+        val freeTop = insetTop + (if (keyboard) dp(12f) else dp(80f))
+        val freeBottom = if (keyboard) height - islandIme - ISLAND_H - dp(24f) else height * 0.84f
+        val free = max(dp(1f), freeBottom - freeTop)
+        // Con teclados altos (p. ej. Honor) no cabe la tarjeta entera: se quita la lupa y la segunda línea,
+        // y si aún así no cabe, se encoge todo. Nunca se monta sobre la barra de búsqueda.
+        val compact = free < dp(276f)
+        val k = if (compact) (free / dp(182f)).coerceIn(0.55f, 1f) else 1f
+        val pad = dp(if (compact) 12f else 18f) * k
+        val btnH = dp(if (compact) 44f else 48f) * k
+        val gap = dp(if (compact) 8f else 10f) * k
+        val textH = dp(if (compact) 30f else 62f) * k
+        val between = dp(if (compact) 8f else 14f) * k
+        val r = if (compact) 0f else dp(34f)
+        val iconH = if (compact) 0f else r * 2f + dp(24f)
+        val need = iconH + textH + between + btnH * 2f + gap
+        val top = freeTop + max(0f, (free - need) / 2f)
         val cy = top + r
-        val rr = r * e
         // tarjeta propia debajo de todo (algunas vistas, como la Rejilla, tienen su panel y su título justo ahí)
-        val bw0 = min(width - dp(48f), dp(300f))
-        val pad = dp(18f)
-        cardRect.set(cx - bw0 / 2f - pad, top - pad, cx + bw0 / 2f + pad, top + need + pad)
+        val bw = min(width - dp(48f), dp(300f))
+        cardRect.set(cx - bw / 2f - pad, top - pad, cx + bw / 2f + pad, top + need + pad)
         val ce = 0.94f + 0.06f * clamp01(e)
         cardRect.inset(cardRect.width() * (1f - ce) / 2f, cardRect.height() * (1f - ce) / 2f)
         cardPaint.color = 0xF0121628.toInt()
         cardPaint.alpha = (240 * a).toInt()
         c.drawRoundRect(cardRect, dp(30f), dp(30f), cardPaint)
-        emptyRect.set(cx - rr, cy - rr, cx + rr, cy + rr)
-        emptyGlass.draw(c, emptyRect, rr, a * 0.8f, true, S.SF_SEARCH)
-        Glyphs.draw(c, Glyphs.SEARCH, cx, cy, r * e, Color.WHITE, a)
-        var y = cy + r + dp(24f) + dp(18f)
-        emptyPaint.textSize = dp(18f)
+        if (!compact) {
+            val rr = r * e
+            emptyRect.set(cx - rr, cy - rr, cx + rr, cy + rr)
+            emptyGlass.draw(c, emptyRect, rr, a * 0.8f, true, S.SF_SEARCH)
+            Glyphs.draw(c, Glyphs.SEARCH, cx, cy, r * e, Color.WHITE, a)
+        }
+        var y = top + iconH + dp(18f) * k
+        emptyPaint.textSize = dp(18f) * k
         emptyPaint.alpha = (255 * a).toInt()
-        c.drawText("No tienes «" + emptyQuery + "»", cx, y, emptyPaint)
-        y += dp(24f)
-        emptyPaint.textSize = dp(14f)
-        emptyPaint.alpha = (170 * a).toInt()
-        c.drawText("Búscalo fuera del launcher", cx, y, emptyPaint)
+        // una búsqueda muy larga se encoge para no salirse de la tarjeta
+        val title = "No tienes «" + emptyQuery + "»"
+        val tw = emptyPaint.measureText(title)
+        if (tw > bw) emptyPaint.textSize *= bw / tw
+        c.drawText(title, cx, y, emptyPaint)
+        if (!compact) {
+            y += dp(24f)
+            emptyPaint.textSize = dp(14f)
+            emptyPaint.alpha = (170 * a).toInt()
+            c.drawText("Búscalo fuera del launcher", cx, y, emptyPaint)
+        }
         // botones
-        val bw = min(width - dp(48f), dp(300f))
-        var bt = cy + r + dp(24f) + textH + dp(14f)
+        var bt = top + iconH + textH + between
         storeRect.set(cx - bw / 2f, bt, cx + bw / 2f, bt + btnH)
         bt += btnH + gap
         webRect.set(cx - bw / 2f, bt, cx + bw / 2f, bt + btnH)

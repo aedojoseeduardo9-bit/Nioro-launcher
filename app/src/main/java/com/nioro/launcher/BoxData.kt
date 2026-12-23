@@ -55,8 +55,15 @@ object BoxData {
 
     /** el panel abierto se repinta cuando llega algo nuevo (null = panel cerrado) */
     var onChange: (() -> Unit)? = null
+    /** aviso aparte para el widget de música del inicio */
+    var onMedia: (() -> Unit)? = null
+    /** mientras haya un widget de música a la vista, Nioro Box no apaga la escucha */
+    var widgetsWantMedia = false
     private fun changed() {
-        main.post { onChange?.invoke() }
+        main.post {
+            onChange?.invoke()
+            onMedia?.invoke()
+        }
     }
 
     fun has(ctx: Context, perm: String): Boolean = ctx.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
@@ -493,11 +500,11 @@ object BoxData {
     private val sessions = MediaSessionManager.OnActiveSessionsChangedListener { list -> pick(list) }
     private val mcb = object : MediaController.Callback() {
         override fun onPlaybackStateChanged(state: PlaybackState?) {
-            onChange?.invoke()
+            changed()
         }
 
         override fun onMetadataChanged(metadata: MediaMetadata?) {
-            onChange?.invoke()
+            changed()
         }
 
         override fun onSessionDestroyed() {
@@ -530,6 +537,7 @@ object BoxData {
     }
 
     fun stopMedia() {
+        if (widgetsWantMedia) return
         try {
             msm?.removeOnActiveSessionsChangedListener(sessions)
         } catch (t: Throwable) {
