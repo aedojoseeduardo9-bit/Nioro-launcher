@@ -35,6 +35,8 @@ class HomeView(ctx: Context) : View(ctx) {
     interface Host {
         fun launch(e: AppEntry, from: RectF, fromDock: Boolean)
         fun openDrawer()
+        /** abre las apps con el teclado listo (píldora «Buscar») */
+        fun openSearch() {}
         fun openRecents()
         fun showMenu(e: AppEntry, anchor: RectF, where: Int) // 0 inicio, 1 dock
         fun dismissMenu()
@@ -2536,7 +2538,14 @@ class HomeView(ctx: Context) : View(ctx) {
     }
 
     private fun drawDots(c: Canvas) {
+        searchPill.setEmpty()
         if (!S.b(S.D_SHOW)) return
+        // estilo iOS: una píldora «Buscar» en reposo, puntos mientras se cambia de página
+        val iosPill = S.i(S.D_STYLE) == 5
+        if (iosPill && (dotsBoost.value < 0.3f || pageCount() < 2)) {
+            drawSearchPill(c)
+            return
+        }
         val nNow = pageCount()
         val want = if (nNow > 1) 1f else 0f
         if (dotsVis.target != want) {
@@ -2602,6 +2611,24 @@ class HomeView(ctx: Context) : View(ctx) {
                 else -> c.drawCircle(x, y, lerp(dp(3f), dp(4.4f), near) * k, dotPaint)
             }
         }
+    }
+
+    private val searchPill = RectF()
+
+    private fun drawSearchPill(c: Canvas) {
+        val k = S.p(S.D_SIZE)
+        val y = dotsY + dp(S.f(S.D_DY))
+        hintPaint.textSize = dp(13f) * k
+        hintPaint.textAlign = Paint.Align.LEFT
+        hintPaint.color = Color.WHITE
+        val tw = hintPaint.measureText("Buscar")
+        val icon = dp(12f) * k
+        val half = (icon + dp(5f) * k + tw) / 2f
+        searchPill.set(width / 2f - half - dp(14f) * k, y - dp(15f) * k, width / 2f + half + dp(14f) * k, y + dp(15f) * k)
+        glass.draw(c, searchPill, searchPill.height() / 2f, 1f, false, S.SF_DOTS)
+        Glyphs.draw(c, Glyphs.SEARCH, width / 2f - half + icon / 2f, y, icon, Color.WHITE, 0.95f)
+        c.drawText("Buscar", width / 2f - half + icon + dp(5f) * k, y + dp(4.6f) * k, hintPaint)
+        hintPaint.textAlign = Paint.Align.CENTER
     }
 
     private fun drawDock(c: Canvas, enterOn: Boolean) {
@@ -3121,6 +3148,10 @@ class HomeView(ctx: Context) : View(ctx) {
                 }
             }
         } else {
+            if (!searchPill.isEmpty && searchPill.contains(x, y)) {
+                host?.openSearch()
+                return
+            }
             val k = homeKeyAt(x, y)
             if (k == null) {
                 emptyTap(x, y)

@@ -818,6 +818,12 @@ class MainActivity : Activity() {
 
     // ---------------------------------------------------------------- Puentes
     private val homeHost = object : HomeView.Host {
+        override fun openSearch() {
+            if (noDrawer()) return
+            menu.dismiss()
+            drawer.open(home.launchpadX())
+            drawer.showKeyboard()
+        }
         override fun launch(e: AppEntry, from: RectF, fromDock: Boolean) = this@MainActivity.launch(e, from)
         override fun openDrawer() {
             menu.dismiss()

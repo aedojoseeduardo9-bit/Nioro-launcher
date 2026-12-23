@@ -78,6 +78,8 @@ object Prefs {
     /** tema de color elegido (ColorThemes); -1 = personalizado */
     var colorTheme by IntPref("colorTheme", 0)
     var iconShape by IntPref("iconShape", 0)
+    /** cristal: 0 = transparente, 100 = teñido (como el deslizador de iOS 27) */
+    var glassLook by IntPref("glassLook", 30)
     var rows by IntPref("rows", 0)          // 0 = automático
     var drawerCols by IntPref("drawerCols", 4)
     var labelSize by IntPref("labelSize", 12) // sp

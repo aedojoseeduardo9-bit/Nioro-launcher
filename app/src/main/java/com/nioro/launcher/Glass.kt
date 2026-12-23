@@ -343,7 +343,8 @@ class Glass {
         }
         // filo exterior de un pelo (0,6 dp) que da definición al borde, como los recuadros de Apple
         hair.strokeWidth = dp(0.6f)
-        hair.color = Color.argb((30f * al).toInt().coerceIn(0, 255), 0, 0, 0)
+        // con «borde interior» por encima de 100 el filo se oscurece también (borde marcado de iOS 27)
+        hair.color = Color.argb((30f * al * maxOf(1f, innerM * 1.4f)).toInt().coerceIn(0, 255), 0, 0, 0)
         if (rrect) c.drawRoundRect(r, rr, rr, hair) else c.drawPath(body, hair)
     }
 }

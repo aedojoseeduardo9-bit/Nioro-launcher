@@ -678,7 +678,7 @@ object S {
         "Iconos, ondas y destellos")
     private const val DG = "Puntos de página"
     val D_SHOW = bool("dots.show", "Mostrar indicador de páginas", C_HOME, DG, true)
-    val D_STYLE = choice("dots.style", "Estilo", C_HOME, DG, arrayOf("Puntos", "Líneas", "Cápsula activa", "Números", "Píldora One UI"), 4)
+    val D_STYLE = choice("dots.style", "Estilo", C_HOME, DG, arrayOf("Puntos", "Líneas", "Cápsula activa", "Números", "Píldora One UI", "Buscar (iOS)"), 4)
     val D_SIZE = num("dots.size", "Tamaño", C_HOME, DG, 50f, 220f, 100f)
     val D_GAP = num("dots.gap", "Separación", C_HOME, DG, 50f, 250f, 100f)
     val D_DY = num("dots.dy", "Posición vertical", C_HOME, DG, -60f, 60f, 0f, " dp")

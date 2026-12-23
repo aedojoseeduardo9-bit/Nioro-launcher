@@ -69,10 +69,10 @@ class SettingsActivity : Activity() {
             "Minimal", "Anillo", "Palabras", "Lateral", "Burbujas", "Degradado", "Calendario", "Doble zona", "Puntos",
             "Segmentos", "Arco del día"
         ) + ClockFacesPlus.NAMES
-        val THEMES = arrayOf("Original", "One UI", "Minimal", "Neón", "Oscuro total", "Cristal claro", "Juguetón", "Rendimiento")
+        val THEMES = arrayOf("Original", "One UI", "Minimal", "Neón", "Oscuro total", "Cristal claro", "Juguetón", "Rendimiento", "iOS 27")
         val THEME_COLORS = intArrayOf(
             0xFF3E91FF.toInt(), 0xFF2F7BFF.toInt(), 0xFF64748B.toInt(), 0xFFD946EF.toInt(),
-            0xFF1F2937.toInt(), 0xFF7DD3FC.toInt(), 0xFFFB923C.toInt(), 0xFF22C55E.toInt()
+            0xFF1F2937.toInt(), 0xFF7DD3FC.toInt(), 0xFFFB923C.toInt(), 0xFF22C55E.toInt(), 0xFF0A84FF.toInt()
         )
         val SHAPES = arrayOf("Squircle", "Círculo", "One UI", "Gota", "Cristal")
         val SHAPE_DESC = arrayOf(
@@ -1031,6 +1031,11 @@ class SettingsActivity : Activity() {
                 }
                 "cristal" -> {
                     val k = card(c)
+                    slider(k, "Transparente ↔ Teñido", 0, 100, Prefs.glassLook, "%") {
+                        Prefs.glassLook = it
+                        applyGlassLook(it)
+                    }
+                    divider(k, 0f)
                     slider(k, "Intensidad del cristal", 20, 100, Prefs.glass, "%") { Prefs.glass = it }
                     divider(k, 0f)
                     toggle(k, "Desenfoque", "Esmerila el fondo al abrir paneles (el fondo de pantalla, desde Android 12)", Prefs.blur) { Prefs.blur = it }
@@ -1284,7 +1289,7 @@ class SettingsActivity : Activity() {
                 Hx.fire(it, S.HE_SETTING)
                 toast("Tema \"" + THEMES[i] + "\" aplicado")
                 // si cambió colores, Ajustes se repinta para verlos (y la muestra del tema de color se actualiza)
-                if (i == 0 || i == 1 || i == 3 || i == 4 || i == 5) stack.postDelayed({ if (!isFinishing) recreate() }, 250)
+                if (i == 0 || i == 1 || i == 3 || i == 4 || i == 5 || i == 8) stack.postDelayed({ if (!isFinishing) recreate() }, 250)
             }
             row.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8f).toInt() })
         }
@@ -1491,6 +1496,51 @@ class SettingsActivity : Activity() {
                 S.set(S.P_REDUCE, 1f)
                 Compat.applyRefreshRate(this)
             }
+            8 -> iosTheme()
+        }
+    }
+
+    /**
+     * Lo más parecido a iOS 27 que permite el launcher: cristal más difuso con borde oscuro y brillos
+     * marcados, iconos squircle en 4 columnas, dock flotante sin magnificación y píldora «Buscar».
+     */
+    private fun iosTheme() {
+        S.reset(S.C_GLASS)
+        S.reset(S.C_ICON)
+        ColorThemes.apply(0)
+        Prefs.colorTheme = -1
+        DockDesigns.apply(2)
+        for (sf in S.SF_NAMES.indices) {
+            S.set(S.gp(sf, S.GP_RIM_B), 175f)
+            S.set(S.gp(sf, S.GP_INNER), 170f)
+            S.set(S.gp(sf, S.GP_LENS), 110f)
+            S.set(S.gp(sf, S.GP_CAUSTIC), 70f)
+            // las tarjetas de Ajustes se quedan oscuras para que el texto se lea bien
+            if (sf != S.SF_SETTINGS && sf != S.SF_MENU) S.set(S.gp(sf, S.GP_TINT), 1f)
+        }
+        applyGlassLook(Prefs.glassLook)
+        Prefs.blur = true
+        Prefs.iconShape = 0
+        Prefs.labels = true
+        Prefs.columns = 4
+        Prefs.iconDp = 60
+        Prefs.labelSize = 12
+        Prefs.clockStyle = 2
+        Prefs.drawerStyle = 0
+        Prefs.dockMode = 4
+        Prefs.magnify = 0
+        Prefs.openAnim = 0
+        Prefs.returnAnim = 0
+        Prefs.pageAnim = 0
+        S.set(S.D_STYLE, 5f)
+        S.set(S.D_SHOW, 1f)
+    }
+
+    /** transparente ↔ teñido: cambia a la vez la opacidad de todo el cristal */
+    private fun applyGlassLook(v: Int) {
+        for (sf in S.SF_NAMES.indices) {
+            if (sf == S.SF_SETTINGS || sf == S.SF_MENU) continue
+            S.set(S.gp(sf, S.GP_TINT_OP), 20f + v * 2f)
         }
     }
 
