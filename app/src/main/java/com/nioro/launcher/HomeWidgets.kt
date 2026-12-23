@@ -1025,7 +1025,7 @@ class WidgetGallery(ctx: Context, private val layer: WidgetLayer, private val on
 /** Personaliza un widget: vista previa en vivo y filas de opciones. */
 class WidgetEditor(ctx: Context, private val layer: WidgetLayer, private val wid: String, private val onDone: () -> Unit) : WidgetPanel(ctx) {
     private var style = Widgets.style(ctx, wid)
-    private val face = Widgets.face(ctx, id, false)
+    private val face = Widgets.face(ctx, wid, false)
     private val column = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
     private val preview = object : View(ctx) {
         private val r = RectF()
