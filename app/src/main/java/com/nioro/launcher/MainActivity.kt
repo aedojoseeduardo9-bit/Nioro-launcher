@@ -818,6 +818,12 @@ class MainActivity : Activity() {
 
     // ---------------------------------------------------------------- Puentes
     private val homeHost = object : HomeView.Host {
+        override fun openSearch() {
+            if (noDrawer()) return
+            menu.dismiss()
+            drawer.open(home.launchpadX())
+            drawer.showKeyboard()
+        }
         override fun launch(e: AppEntry, from: RectF, fromDock: Boolean) = this@MainActivity.launch(e, from)
         override fun openDrawer() {
             menu.dismiss()
@@ -1111,6 +1117,8 @@ class MainActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        // el teclado pudo cerrarse mientras no teníamos el foco
+        if (hasFocus) window.decorView.postDelayed({ if (drawer.isOpen) drawer.syncIme() }, 300L)
         // tras un diálogo o un menú las barras pueden volver: en el Gaming Mode se esconden otra vez
         if (hasFocus && gaming != null) gamingImmersive(true)
     }

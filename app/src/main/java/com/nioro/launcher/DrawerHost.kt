@@ -177,6 +177,28 @@ class DrawerHost(ctx: Context) : FrameLayout(ctx) {
 
     private val ISLAND_H: Float get() = dp(48f)
 
+    /**
+     * Olvida el teclado: la barra vuelve arriba y la vista de apps recupera todo su alto. Si el teclado se
+     * cierra con el launcher en segundo plano, Android no siempre avisa y la barra se quedaba a media pantalla.
+     */
+    private fun resetIme() {
+        imeInset = 0f
+        islandIme = 0f
+        islandSp.snap(0f)
+        view?.let {
+            it.imeInset = 0f
+            it.onImeChanged()
+        }
+        contentA = -1
+        placeIsland()
+    }
+
+    /** vuelve a mirar si de verdad hay teclado en pantalla */
+    fun syncIme() {
+        val px = rootWindowInsets?.let { Compat.ime(it) } ?: 0
+        if (px <= 0) resetIme() else setIme(px.toFloat())
+    }
+
     /** coloca la barra: arriba, o como isla justo encima del teclado según su altura */
     private fun placeIsland() {
         val a = clamp01(sp.value)
@@ -384,6 +406,8 @@ class DrawerHost(ctx: Context) : FrameLayout(ctx) {
             search.setTextColor(S.col(S.tp(S.TX_SEARCH, S.TP_COLOR), Color.WHITE))
             contentA = -1
             search.background = GlassDrawable(22f, 1f, S.SF_SEARCH)
+            // se abre siempre con la barra arriba; si sale el teclado, él la baja
+            resetIme()
             rebuildScrim()
             Hx.fire(this, S.HE_PANEL)
         }
@@ -476,6 +500,7 @@ class DrawerHost(ctx: Context) : FrameLayout(ctx) {
         view?.onClosed()
         view?.progress = 0f
         visibility = GONE
+        resetIme()
         callback?.onProgress(0f)
         callback?.onClosed()
         styleChanged()
